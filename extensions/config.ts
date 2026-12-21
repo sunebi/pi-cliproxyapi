@@ -28,12 +28,12 @@ interface CliproxyConfigFile {
   pause?: boolean
 }
 
-interface ResolvedIdentity {
+export interface ResolvedIdentity {
   providerId: string
   providerName: string
 }
 
-interface ResolvedConnection {
+export interface ResolvedConnection {
   baseUrlInput: string
   apiKey: string
   inferenceBaseUrl: string

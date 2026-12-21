@@ -9,9 +9,9 @@ import { join } from 'node:path'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { registerFastCommands } from '../extensions/commands/fast.ts'
 import { loadConfigFile, resolveFastDefault, saveConfigFile } from '../extensions/config.ts'
 import { FastModeController } from '../extensions/fast.ts'
-import { registerFastCommands } from '../extensions/index.ts'
 
 function createCommandHarness(
   fastMode: FastModeController,

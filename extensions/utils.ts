@@ -36,3 +36,10 @@ export function resolveSessionId(source?: {
 
   return undefined
 }
+
+export function errorMessage(error: unknown): string {
+  if (error instanceof Error)
+    return error.message
+
+  return String(error)
+}

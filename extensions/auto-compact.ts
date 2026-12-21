@@ -6,7 +6,7 @@ import type { CliproxyCodexStreamSimple, CloseCodexWebSocketSessions } from './c
 import { createAssistantMessageEventStream } from '@earendil-works/pi-ai'
 import { SettingsManager } from '@earendil-works/pi-coding-agent'
 
-import { resolveSessionId } from './utils.ts'
+import { errorMessage, resolveSessionId } from './utils.ts'
 
 export const PROACTIVE_COMPACTION_ERROR_PREFIX = 'context_length_exceeded: proactive compaction threshold reached'
 
@@ -312,9 +312,7 @@ export class ProactiveCompactionController {
       this.closeWebSocketSessions(sessionId)
     }
     catch (error) {
-      const message = error instanceof Error
-        ? error.message
-        : String(error)
+      const message = errorMessage(error)
       console.warn(`[pi-cliproxyapi-provider] failed to close Codex WebSocket for session ${sessionId}: ${message}`)
     }
   }
