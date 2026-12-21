@@ -6,8 +6,8 @@ import { join } from 'node:path'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { loadConfigFile, resolvePauseDefault, saveConfigFile } from '../extensions/config.ts'
 import { registerPauseCommands } from '../extensions/index.ts'
-import { loadConfigFile, resolvePauseDefault, saveConfigFile } from '../extensions/lib.ts'
 import { PAUSE_POLL_INTERVAL_MS, PauseController, pauseController, waitForPauseToEnd } from '../extensions/pause.ts'
 import tpsExtension from '../extensions/tps.ts'
 

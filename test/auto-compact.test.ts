@@ -15,9 +15,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   PROACTIVE_COMPACTION_ERROR_PREFIX,
   ProactiveCompactionController,
-  resolveCompactionSessionId,
   shouldScheduleProactiveCompaction,
 } from '../extensions/auto-compact.ts'
+import { resolveSessionId } from '../extensions/utils.ts'
 
 const CONTEXT_WINDOW = 372000
 const RESERVE_TOKENS = 65536
@@ -525,10 +525,10 @@ describe('proactive compaction controller', () => {
   })
 })
 
-describe('resolveCompactionSessionId', () => {
+describe('resolveSessionId', () => {
   it('prefers sessionManager.getSessionId over a stale sessionId field', () => {
     expect(
-      resolveCompactionSessionId({
+      resolveSessionId({
         sessionId: 'stale',
         sessionManager: {
           getSessionId: () => 'current',
@@ -538,7 +538,7 @@ describe('resolveCompactionSessionId', () => {
   })
 
   it('falls back to sessionId when sessionManager is unavailable', () => {
-    expect(resolveCompactionSessionId({ sessionId: 'fallback' })).toBe('fallback')
-    expect(resolveCompactionSessionId({})).toBeUndefined()
+    expect(resolveSessionId({ sessionId: 'fallback' })).toBe('fallback')
+    expect(resolveSessionId({})).toBeUndefined()
   })
 })

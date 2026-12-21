@@ -30,7 +30,7 @@ import type { ExtensionAPI, ExtensionContext, ProviderModelConfig } from '@earen
 
 import type { CliproxyCodexStreamSimple } from './codex-stream.ts'
 import type { FastPreference } from './fast.ts'
-import type { MappedModels, PiProviderModel } from './lib.ts'
+import type { MappedModels, PiProviderModel } from './models/types.ts'
 import type { PauseController } from './pause.ts'
 
 import process from 'node:process'
@@ -40,17 +40,13 @@ import { getAgentDir } from '@earendil-works/pi-coding-agent'
 
 import { ProactiveCompactionController } from './auto-compact.ts'
 import { CLIPROXYAPI_CODEX_API, loadCliproxyCodexStreams, wrapStreamForServiceTier } from './codex-stream.ts'
-import { FastFooterController } from './fast-footer.ts'
-import { FastModeController } from './fast.ts'
 import {
   CONFIG_FILE_NAME,
   CREDENTIAL_TTL_MS,
   decodeRefreshMeta,
   DEFAULT_BASE_URL,
   encodeRefreshMeta,
-  firstNonEmpty,
   isModelReferencedAsDefault,
-  isUnauthorizedModelsError,
   loadAuthConnection,
   loadConfigFile,
   loadConfiguredDefaultSettings,
@@ -58,14 +54,17 @@ import {
   resolveEndpoints,
   resolveFastDefault,
   resolveIdentity,
-  resolveMappedModels,
   resolvePauseDefault,
-  resolveSessionId,
   saveConfigFile,
-} from './lib.ts'
+} from './config.ts'
+import { FastFooterController } from './fast-footer.ts'
+import { FastModeController } from './fast.ts'
+import { isUnauthorizedModelsError } from './models/fetch.ts'
+import { resolveMappedModels } from './models/load.ts'
 import { pauseController, waitForPauseToEnd } from './pause.ts'
 import { registerTransientNetworkErrorRetry } from './retry.ts'
 import { registerUsageCommand } from './usage/overlay.ts'
+import { firstNonEmpty, resolveSessionId } from './utils.ts'
 
 class ConfigPersistenceError extends Error {
   constructor(cause: unknown) {
@@ -902,9 +901,6 @@ export function registerRefreshCommand(options: {
     },
   })
 }
-
-export { CLIPROXYAPI_CODEX_API } from './codex-stream.ts'
-export { resolveEndpoints, toPiModel } from './lib.ts'
 
 export default async function (pi: ExtensionAPI): Promise<void> {
   const agentDir = getAgentDir()

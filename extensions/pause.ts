@@ -1,6 +1,6 @@
 /** Shared pause state for request gating and elapsed-time accounting. */
 
-import { resolvePauseDefault } from './lib.ts'
+import { resolvePauseDefault } from './config.ts'
 
 export const PAUSE_POLL_INTERVAL_MS = 200
 

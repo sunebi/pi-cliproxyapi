@@ -2,7 +2,7 @@ import type { QuotaWindow, UsageAccount, UsageDocument } from './types.ts'
 
 import { stripVTControlCharacters } from 'node:util'
 
-import { asRecord, finiteNumber } from '../lib.ts'
+import { asRecord, finiteNumber } from '../utils.ts'
 import { BRIDGE_CONTRACT, REQUEST_TIMEOUT_MS, USAGE_PATH } from './constants.ts'
 
 // pi-bridge text ends up in the terminal, so control characters go here, once.

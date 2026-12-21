@@ -4,7 +4,7 @@ import type { UsageDocument, UsageTheme } from './types.ts'
 
 import { matchesKey, truncateToWidth, visibleWidth } from '@earendil-works/pi-tui'
 
-import { resolveConnection, resolveEndpoints } from '../lib.ts'
+import { resolveConnection, resolveEndpoints } from '../config.ts'
 import { describeFailure, fetchUsage } from './bridge.ts'
 import { BODY_HEIGHT_SHARE, OVERLAY_OPTIONS } from './constants.ts'
 import { formatTime } from './format.ts'

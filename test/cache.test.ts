@@ -1,7 +1,7 @@
 import type { Api, Model } from '@earendil-works/pi-ai'
 import type { ExtensionAPI, ExtensionCommandContext } from '@earendil-works/pi-coding-agent'
 
-import type { MappedModels, PiProviderModel } from '../extensions/lib.ts'
+import type { MappedModels, PiProviderModel } from '../extensions/models/types.ts'
 
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -9,20 +9,16 @@ import { join } from 'node:path'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { CONFIG_FILE_NAME, resolveEndpoints } from '../extensions/config.ts'
 import providerExtension from '../extensions/index.ts'
+import { loadModelsCache, mergeModelsWithExistingCache, saveModelsCache } from '../extensions/models/cache.ts'
 import {
-  CONFIG_FILE_NAME,
   DEFAULT_MODEL_STALE_TTL_MS,
-  fetchCodexModels,
-  loadMappedModels,
-  loadModelsCache,
-  mergeModelsWithExistingCache,
   MODELS_CACHE_FILE_NAME,
   MODELS_REQUEST_TIMEOUT_MS,
-  resolveEndpoints,
-  resolveMappedModels,
-  saveModelsCache,
-} from '../extensions/lib.ts'
+} from '../extensions/models/constants.ts'
+import { fetchCodexModels } from '../extensions/models/fetch.ts'
+import { loadMappedModels, resolveMappedModels } from '../extensions/models/load.ts'
 
 const CLIPROXYAPI_ENV_NAMES = [
   'CLIPROXYAPI_API_KEY',

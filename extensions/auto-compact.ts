@@ -6,7 +6,7 @@ import type { CliproxyCodexStreamSimple, CloseCodexWebSocketSessions } from './c
 import { createAssistantMessageEventStream } from '@earendil-works/pi-ai'
 import { SettingsManager } from '@earendil-works/pi-coding-agent'
 
-import { resolveSessionId } from './lib.ts'
+import { resolveSessionId } from './utils.ts'
 
 export const PROACTIVE_COMPACTION_ERROR_PREFIX = 'context_length_exceeded: proactive compaction threshold reached'
 
@@ -92,8 +92,6 @@ async function reloadSettings(manager: CompatibleSettingsManager): Promise<void>
     }
   }
 }
-
-export { resolveSessionId as resolveCompactionSessionId } from './lib.ts'
 
 export function shouldScheduleProactiveCompaction(
   message: AssistantMessage,

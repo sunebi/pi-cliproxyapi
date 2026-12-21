@@ -21,7 +21,7 @@ import {
 } from '../extensions/codex-stream.ts'
 import { FastFooterController, formatFastModelStatus } from '../extensions/fast-footer.ts'
 import { FastModeController } from '../extensions/fast.ts'
-import { loadMappedModels } from '../extensions/lib.ts'
+import { loadMappedModels } from '../extensions/models/load.ts'
 import { PauseController } from '../extensions/pause.ts'
 
 const model = {

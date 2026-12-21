@@ -1,4 +1,10 @@
-import type { Api, AssistantMessageEventStream, Model, SimpleStreamOptions, TranscriptContext } from '@earendil-works/pi-ai'
+import type {
+  Api,
+  AssistantMessageEventStream,
+  Model,
+  SimpleStreamOptions,
+  TranscriptContext,
+} from '@earendil-works/pi-ai'
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from '@earendil-works/pi-coding-agent'
 
 import type { CliproxyCodexStreamSimple } from '../extensions/codex-stream.ts'
@@ -15,8 +21,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { PROACTIVE_COMPACTION_ERROR_PREFIX } from '../extensions/auto-compact.ts'
 import * as codexStream from '../extensions/codex-stream.ts'
+import { AUTH_FILE_NAME } from '../extensions/config.ts'
 import providerExtension, { COMPAT_SOURCE_ID, resetCompatCoordinator } from '../extensions/index.ts'
-import { AUTH_FILE_NAME } from '../extensions/lib.ts'
 
 const CLIPROXYAPI_ENV_NAMES = [
   'CLIPROXYAPI_API_KEY',

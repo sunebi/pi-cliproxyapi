@@ -12,7 +12,7 @@ import { visibleWidth } from '@earendil-works/pi-tui'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { CONFIG_FILE_NAME } from '../../extensions/lib.ts'
+import { CONFIG_FILE_NAME } from '../../extensions/config.ts'
 import { createUsageOverlay, registerUsageCommand } from '../../extensions/usage/overlay.ts'
 import { NOW, plainTheme, quotaWindow, usageAccount, usageDocument } from './fixtures.ts'
 

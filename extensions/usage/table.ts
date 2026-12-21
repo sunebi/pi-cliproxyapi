@@ -1,4 +1,12 @@
-import type { AccountRow, AccountState, ProviderGroup, QuotaWindow, UsageAccount, UsageDocument, UsageTheme } from './types.ts'
+import type {
+  AccountRow,
+  AccountState,
+  ProviderGroup,
+  QuotaWindow,
+  UsageAccount,
+  UsageDocument,
+  UsageTheme,
+} from './types.ts'
 
 import { visibleWidth } from '@earendil-works/pi-tui'
 
