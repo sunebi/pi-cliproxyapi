@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { fetchModelsDevCostMap, matchModelCost } from '../../extensions/models/pricing.ts'
+import { fetchModelsDevCostMap, matchModelCost } from '../../src/models/pricing.ts'
 
 const tempDirs: string[] = []
 

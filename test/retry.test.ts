@@ -4,7 +4,7 @@ import { isRetryableAssistantError } from '@earendil-works/pi-ai'
 
 import { describe, expect, it } from 'vitest'
 
-import { normalizeTransientNetworkError, registerTransientNetworkErrorRetry } from '../extensions/retry.ts'
+import { normalizeTransientNetworkError, registerTransientNetworkErrorRetry } from '../src/retry.ts'
 
 const TRANSIENT_STREAM_ERRORS = [
   'Codex error: read tcp 172.16.209.2:57303->172.64.155.209:443: use of closed network connection',

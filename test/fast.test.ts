@@ -1,7 +1,7 @@
 import type { Api, Model, SimpleStreamOptions } from '@earendil-works/pi-ai'
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent'
 
-import type { CliproxyCodexStreamSimple } from '../extensions/codex/types.ts'
+import type { CliproxyCodexStreamSimple } from '../src/codex/types.ts'
 
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -11,18 +11,18 @@ import { FooterComponent } from '@earendil-works/pi-coding-agent'
 
 import { describe, expect, it, vi } from 'vitest'
 
-import { loadCliproxyCodexStreams } from '../extensions/codex/load.ts'
-import { resolveCodexModuleFromNodeEntry } from '../extensions/codex/module-path.ts'
-import { patchCodexSource } from '../extensions/codex/patch.ts'
+import { loadCliproxyCodexStreams } from '../src/codex/load.ts'
+import { resolveCodexModuleFromNodeEntry } from '../src/codex/module-path.ts'
+import { patchCodexSource } from '../src/codex/patch.ts'
 import {
   applyServiceTierPayloadHook,
   withServiceTier,
   wrapStreamForServiceTier,
-} from '../extensions/codex/service-tier.ts'
-import { FastFooterController, formatFastModelStatus } from '../extensions/fast-footer.ts'
-import { FastModeController } from '../extensions/fast.ts'
-import { loadMappedModels } from '../extensions/models/load.ts'
-import { PauseController } from '../extensions/pause.ts'
+} from '../src/codex/service-tier.ts'
+import { FastFooterController, formatFastModelStatus } from '../src/fast-footer.ts'
+import { FastModeController } from '../src/fast.ts'
+import { loadMappedModels } from '../src/models/load.ts'
+import { PauseController } from '../src/pause.ts'
 
 const model = {
   id: 'gpt-5.4',

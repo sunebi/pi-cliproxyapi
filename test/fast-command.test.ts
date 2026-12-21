@@ -1,7 +1,7 @@
 import type { Api, Model } from '@earendil-works/pi-ai'
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from '@earendil-works/pi-coding-agent'
 
-import type { FastPreference } from '../extensions/fast.ts'
+import type { FastPreference } from '../src/fast.ts'
 
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -9,9 +9,9 @@ import { join } from 'node:path'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { registerFastCommands } from '../extensions/commands/fast.ts'
-import { loadConfigFile, resolveFastDefault, saveConfigFile } from '../extensions/config.ts'
-import { FastModeController } from '../extensions/fast.ts'
+import { registerFastCommands } from '../src/commands/fast.ts'
+import { loadConfigFile, resolveFastDefault, saveConfigFile } from '../src/config.ts'
+import { FastModeController } from '../src/fast.ts'
 
 function createCommandHarness(
   fastMode: FastModeController,

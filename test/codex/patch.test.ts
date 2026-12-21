@@ -5,8 +5,8 @@ import { pathToFileURL } from 'node:url'
 
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { resolveOriginalCodexModulePath } from '../../extensions/codex/module-path.ts'
-import { computePatchedModuleCachePath, writePatchedModuleCache } from '../../extensions/codex/patch.ts'
+import { resolveOriginalCodexModulePath } from '../../src/codex/module-path.ts'
+import { computePatchedModuleCachePath, writePatchedModuleCache } from '../../src/codex/patch.ts'
 
 const tempDirs: string[] = []
 

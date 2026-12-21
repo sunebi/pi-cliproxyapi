@@ -1,7 +1,7 @@
 import type { Api, AssistantMessage, Model } from '@earendil-works/pi-ai'
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent'
 
-import type { CliproxyCodexStreamSimple } from '../extensions/codex/types.ts'
+import type { CliproxyCodexStreamSimple } from '../src/codex/types.ts'
 
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -16,8 +16,8 @@ import {
   PROACTIVE_COMPACTION_ERROR_PREFIX,
   ProactiveCompactionController,
   shouldScheduleProactiveCompaction,
-} from '../extensions/auto-compact.ts'
-import { resolveSessionId } from '../extensions/utils.ts'
+} from '../src/auto-compact.ts'
+import { resolveSessionId } from '../src/utils.ts'
 
 const CONTEXT_WINDOW = 372000
 const RESERVE_TOKENS = 65536

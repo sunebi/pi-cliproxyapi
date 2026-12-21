@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { firstNonEmpty } from '../extensions/utils.ts'
+import { firstNonEmpty } from '../src/utils.ts'
 
 describe('firstNonEmpty', () => {
   it('returns the first non-empty trimmed string', () => {

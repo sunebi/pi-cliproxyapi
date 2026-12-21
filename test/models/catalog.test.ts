@@ -1,4 +1,4 @@
-import type { CodexClientModel } from '../../extensions/models/types.ts'
+import type { CodexClientModel } from '../../src/models/types.ts'
 
 import { describe, expect, it } from 'vitest'
 
@@ -10,8 +10,8 @@ import {
   supportsOpenAIGrammarTools,
   supportsReasoningEffortUpdates,
   toPiModel,
-} from '../../extensions/models/catalog.ts'
-import { DEFAULT_CONTEXT_WINDOW, DEFAULT_MAX_TOKENS, ZERO_COST } from '../../extensions/models/constants.ts'
+} from '../../src/models/catalog.ts'
+import { DEFAULT_CONTEXT_WINDOW, DEFAULT_MAX_TOKENS, ZERO_COST } from '../../src/models/constants.ts'
 
 describe('model mapping helpers', () => {
   it('extracts unique reasoning efforts from objects and strings', () => {

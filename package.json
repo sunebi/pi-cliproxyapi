@@ -25,7 +25,7 @@
   "files": [
     "LICENSE",
     "README.md",
-    "extensions"
+    "src"
   ],
   "engines": {
     "node": ">=22.19.0"
@@ -39,8 +39,8 @@
   },
   "pi": {
     "extensions": [
-      "./extensions/index.ts",
-      "./extensions/tps.ts"
+      "./src/index.ts",
+      "./src/tps.ts"
     ]
   },
   "peerDependencies": {

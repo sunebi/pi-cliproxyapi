@@ -9,7 +9,7 @@ import {
   resolveCodexModuleFromNodeEntry,
   resolveOriginalCodexModulePath,
   wellKnownCodexModuleCandidates,
-} from '../../extensions/codex/module-path.ts'
+} from '../../src/codex/module-path.ts'
 
 const tempDirs: string[] = []
 

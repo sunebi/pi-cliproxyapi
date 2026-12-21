@@ -2,15 +2,15 @@ import { readFileSync } from 'node:fs'
 
 import { describe, expect, it } from 'vitest'
 
-import { MID_CONVO_BASELINE_EFFORT } from '../../extensions/codex/constants.ts'
-import { resolveOriginalCodexModulePath } from '../../extensions/codex/module-path.ts'
-import { patchCodexSource } from '../../extensions/codex/patch.ts'
+import { MID_CONVO_BASELINE_EFFORT } from '../../src/codex/constants.ts'
+import { resolveOriginalCodexModulePath } from '../../src/codex/module-path.ts'
+import { patchCodexSource } from '../../src/codex/patch.ts'
 import {
   hasNativeMidConvoEffort,
   reshapeConfigurationUpdates,
   resolveConfigurationUpdateEffort,
   sharedSupportsConfigurationUpdate,
-} from '../../extensions/codex/reasoning-effort.ts'
+} from '../../src/codex/reasoning-effort.ts'
 
 function configurationUpdates(body: Record<string, any>): string[] {
   const input = Array.isArray(body.input)

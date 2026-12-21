@@ -2,8 +2,8 @@ import type { Context, SimpleStreamOptions } from '@earendil-works/pi-ai'
 
 import { describe, expect, it } from 'vitest'
 
-import { loadCliproxyCodexStreams } from '../../extensions/codex/load.ts'
-import { adaptContextForModule, adaptTranscriptContext } from '../../extensions/codex/transcript.ts'
+import { loadCliproxyCodexStreams } from '../../src/codex/load.ts'
+import { adaptContextForModule, adaptTranscriptContext } from '../../src/codex/transcript.ts'
 
 interface CapturedRequest {
   url: string

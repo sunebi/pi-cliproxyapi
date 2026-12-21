@@ -1,10 +1,10 @@
-import type { AccountRow, ProviderGroup, QuotaWindow, UsageAccount } from '../../extensions/usage/types.ts'
+import type { AccountRow, ProviderGroup, QuotaWindow, UsageAccount } from '../../src/usage/types.ts'
 
 import { stripVTControlCharacters } from 'node:util'
 
 import { describe, expect, it } from 'vitest'
 
-import { groupByProvider, renderTable } from '../../extensions/usage/table.ts'
+import { groupByProvider, renderTable } from '../../src/usage/table.ts'
 import { HOUR, NOW, plainTheme, quotaWindow, usageAccount, usageDocument } from './fixtures.ts'
 
 const halfLeft = quotaWindow('5h Session', 0.5)

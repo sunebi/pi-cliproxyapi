@@ -7,7 +7,7 @@ import type {
 } from '@earendil-works/pi-ai'
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from '@earendil-works/pi-coding-agent'
 
-import type { CliproxyCodexStreamSimple } from '../extensions/codex/types.ts'
+import type { CliproxyCodexStreamSimple } from '../src/codex/types.ts'
 
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -19,12 +19,12 @@ import { getApiProvider, stream, streamSimple, unregisterApiProviders } from '@e
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { PROACTIVE_COMPACTION_ERROR_PREFIX } from '../extensions/auto-compact.ts'
-import * as codexStream from '../extensions/codex/load.ts'
-import { AUTH_FILE_NAME } from '../extensions/config.ts'
-import providerExtension from '../extensions/index.ts'
-import { resetCompatCoordinator } from '../extensions/provider/compat.ts'
-import { COMPAT_SOURCE_ID } from '../extensions/provider/constants.ts'
+import { PROACTIVE_COMPACTION_ERROR_PREFIX } from '../src/auto-compact.ts'
+import * as codexStream from '../src/codex/load.ts'
+import { AUTH_FILE_NAME } from '../src/config.ts'
+import providerExtension from '../src/index.ts'
+import { resetCompatCoordinator } from '../src/provider/compat.ts'
+import { COMPAT_SOURCE_ID } from '../src/provider/constants.ts'
 
 const CLIPROXYAPI_ENV_NAMES = [
   'CLIPROXYAPI_API_KEY',
