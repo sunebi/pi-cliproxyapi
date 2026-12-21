@@ -1,13 +1,25 @@
+# Dependencies
 node_modules/
-dist/
-coverage/
-*.log
-.DS_Store
-test-output
-*.tgz
-.idea/
-.serena/
 
-# Local publish helper (not committed)
-Makefile
-.publish.mjs
+# Build output
+dist/
+
+# Secrets
+.env*
+!.env.example
+*.pem
+*.key
+
+# Logs
+*.log
+
+# Editors
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.zed/*
+!.zed/settings.json
+
+# OS
+.DS_Store
+Thumbs.db
