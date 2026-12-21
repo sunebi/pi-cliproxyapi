@@ -1,0 +1,15 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`renderTable > draws a row per account and a column per quota window 1`] = `
+"claude  2 accounts: 1 ready, 1 out of quota. Next account back in 2d4h.
+                        5h                                7d                          Fable                       last used
+  ● ready@example.com   ━━━━──────────  31% 4:40 2.1x     ━━━━━━━━━━━───  81% 2d4h    ━━━━━━━━━━━━━━  97% 2d4h    2m ago
+  ● out@example.com     ━━━━━━━━━━━━━━ 100%               ──────────────   0% 2d4h                                3h ago
+
+codex  2 accounts: 1 ready, 1 with unknown quota.
+                        5h                            last used
+  ● busy@example.com    ━━━━━━━━━━━─────  70% 2:00    never
+  ? error@example.com   quota unknown, boom
+
+kimi-ai  1 account. pi-bridge has no quota data for this provider."
+`;

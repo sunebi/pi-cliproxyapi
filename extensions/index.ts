@@ -65,7 +65,7 @@ import {
 } from './lib.ts'
 import { pauseController, waitForPauseToEnd } from './pause.ts'
 import { registerTransientNetworkErrorRetry } from './retry.ts'
-import { registerUsageCommand } from './usage.ts'
+import { registerUsageCommand } from './usage/overlay.ts'
 
 class ConfigPersistenceError extends Error {
   constructor(cause: unknown) {
