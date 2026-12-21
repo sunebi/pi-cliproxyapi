@@ -1,9 +1,10 @@
 import type { SimpleStreamOptions, StreamFunction } from '@earendil-works/pi-ai'
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
 
-import type { CliproxyCodexStreams } from '../codex-stream.ts'
+import type { CliproxyCodexStreams } from '../codex/types.ts'
 import type { CompatCoordinator, CompatRegistrationEntry } from './types.ts'
-import { CLIPROXYAPI_CODEX_API, wrapStreamForServiceTier } from '../codex-stream.ts'
+import { CLIPROXYAPI_CODEX_API } from '../codex/constants.ts'
+import { wrapStreamForServiceTier } from '../codex/service-tier.ts'
 import { logWarn } from '../log.ts'
 import { errorMessage } from '../utils.ts'
 import { COMPAT_COORDINATOR_KEY, COMPAT_SOURCE_ID } from './constants.ts'

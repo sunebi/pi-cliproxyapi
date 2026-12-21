@@ -1,7 +1,7 @@
 import type { Api, AssistantMessage, Model } from '@earendil-works/pi-ai'
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent'
 
-import type { CliproxyCodexStreamSimple } from '../extensions/codex-stream.ts'
+import type { CliproxyCodexStreamSimple } from '../extensions/codex/types.ts'
 
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

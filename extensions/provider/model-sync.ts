@@ -1,6 +1,6 @@
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent'
 
-import type { CliproxyCodexStreamSimple } from '../codex-stream.ts'
+import type { CliproxyCodexStreamSimple } from '../codex/types.ts'
 import type { ResolvedConnection, ResolvedIdentity } from '../config.ts'
 import type { FastModeController } from '../fast.ts'
 import type { MappedModels, PiProviderModel } from '../models/types.ts'

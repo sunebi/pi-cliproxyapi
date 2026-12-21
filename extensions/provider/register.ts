@@ -1,7 +1,7 @@
 import type { Api, Model, OAuthCredentials, OAuthLoginCallbacks } from '@earendil-works/pi-ai'
 import type { ExtensionAPI, ProviderModelConfig } from '@earendil-works/pi-coding-agent'
 
-import type { CliproxyCodexStreamSimple } from '../codex-stream.ts'
+import type { CliproxyCodexStreamSimple } from '../codex/types.ts'
 import type { FastModeController } from '../fast.ts'
 import type { MappedModels, PiProviderModel } from '../models/types.ts'
 import type { RefreshResult } from './types.ts'
@@ -10,7 +10,7 @@ import process from 'node:process'
 
 import { builtinProviders } from '@earendil-works/pi-ai/providers/all'
 
-import { CLIPROXYAPI_CODEX_API } from '../codex-stream.ts'
+import { CLIPROXYAPI_CODEX_API } from '../codex/constants.ts'
 import {
   CONFIG_FILE_NAME,
   CREDENTIAL_TTL_MS,

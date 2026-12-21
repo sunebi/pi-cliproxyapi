@@ -1,7 +1,7 @@
 import type { Api, AssistantMessage, Model } from '@earendil-works/pi-ai'
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
 
-import type { CliproxyCodexStreamSimple, CloseCodexWebSocketSessions } from './codex-stream.ts'
+import type { CliproxyCodexStreamSimple, CloseCodexWebSocketSessions } from './codex/types.ts'
 
 import { createAssistantMessageEventStream } from '@earendil-works/pi-ai'
 import { SettingsManager } from '@earendil-works/pi-coding-agent'

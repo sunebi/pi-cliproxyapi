@@ -1,4 +1,4 @@
-import type { CliproxyCodexStreamSimple } from '../codex-stream.ts'
+import type { CliproxyCodexStreamSimple } from '../codex/types.ts'
 
 export interface RefreshResult {
   modelCount: number

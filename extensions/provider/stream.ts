@@ -1,9 +1,10 @@
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
 
 import type { ProactiveCompactionController } from '../auto-compact.ts'
-import type { CliproxyCodexStreamSimple } from '../codex-stream.ts'
+import type { CliproxyCodexStreamSimple } from '../codex/types.ts'
 import type { FastModeController } from '../fast.ts'
-import { CLIPROXYAPI_CODEX_API, loadCliproxyCodexStreams } from '../codex-stream.ts'
+import { CLIPROXYAPI_CODEX_API } from '../codex/constants.ts'
+import { loadCliproxyCodexStreams } from '../codex/load.ts'
 import { logWarn } from '../log.ts'
 import { errorMessage, resolveSessionId } from '../utils.ts'
 import { registerCompatApiProvider } from './compat.ts'
