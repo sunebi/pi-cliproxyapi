@@ -1,4 +1,6 @@
-# pi-cliproxyapi-provider
+# @sunebi/pi-cliproxyapi
+
+Fork of [router-for-me/pi-cliproxyapi-provider](https://github.com/router-for-me/pi-cliproxyapi-provider) with a `/cliproxyapi` quota overlay.
 
 Pi provider extension that discovers models from [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) and registers them for use in pi. It supports catalog-driven Fast and Ultra Fast modes and also ships a small TUI helper that shows elapsed runtime and a TPS summary after each agent turn.
 
@@ -13,18 +15,19 @@ Pi provider extension that discovers models from [CLIProxyAPI](https://github.co
 7. Caches the model catalog in `~/.pi/agent/cliproxyapi-models.json`, refreshes it in the background on startup, and provides `/cliproxyapi-refresh` to force a refresh.
 8. In interactive TUI sessions, shows footer elapsed time during runs and a TPS / token usage toast when the agent settles.
 9. After compaction, closes the reused Codex WebSocket for that session so CLIProxyAPI's server-side context resets with the compacted client messages.
+10. `/cliproxyapi` shows the quota left in each account's 5h, 7d and model windows and the time until each window resets. The data comes from the [pi-bridge](https://github.com/abix5/pi-cliproxyapi-bridge) plugin in CLIProxyAPI, which uses the same API key. In the overlay, `r` refreshes, `q` closes and the arrow keys scroll.
 
 ## Install
 
 ```bash
 # from npm
-pi install npm:@router-for-me/pi-cliproxyapi-provider
+pi install npm:@sunebi/pi-cliproxyapi
 
 # from a local checkout
-pi install /absolute/path/to/pi-cliproxyapi-provider
+pi install /absolute/path/to/pi-cliproxyapi
 
 # or temporarily for one run
-pi -e /absolute/path/to/pi-cliproxyapi-provider
+pi -e /absolute/path/to/pi-cliproxyapi
 ```
 
 ## Login-style setup (recommended)

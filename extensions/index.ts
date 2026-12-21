@@ -68,6 +68,7 @@ import {
 import type { PauseController } from "./pause.ts";
 import { pauseController, waitForPauseToEnd } from "./pause.ts";
 import { registerTransientNetworkErrorRetry } from "./retry.ts";
+import { registerUsageCommand } from "./usage.ts";
 
 class ConfigPersistenceError extends Error {
 	constructor(cause: unknown) {
@@ -1122,6 +1123,7 @@ export default async function (pi: ExtensionAPI): Promise<void> {
 		onRefresh: (currentConnection) =>
 			registerConfiguredProvider(currentConnection, { forceRefresh: true, replaceCache: true }),
 	});
+	registerUsageCommand(pi, agentDir, identity.providerId);
 
 	if (!connection) {
 		logInfo(

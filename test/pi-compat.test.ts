@@ -95,7 +95,7 @@ describe("pi 0.82.0 compatibility", () => {
 		unregisterApiProviders(COMPAT_SOURCE_ID);
 	});
 
-	it("registers oauth login and both speed commands without a dedicated /cliproxyapi command", async () => {
+	it("registers oauth login, both speed commands and the /cliproxyapi quota overlay", async () => {
 		await withTempAgentDir(async () => {
 			const commands = new Map<string, Parameters<ExtensionAPI["registerCommand"]>[1]>();
 			const { pi } = createPiMock(commands);
@@ -110,13 +110,13 @@ describe("pi 0.82.0 compatibility", () => {
 				await expect(providerExtension(pi)).resolves.toBeUndefined();
 				expect(fetchMock).not.toHaveBeenCalled();
 
-				expect(commands.size).toBe(5);
+				expect(commands.size).toBe(6);
 				expect(commands.has("fast")).toBe(true);
 				expect(commands.has("ultrafast")).toBe(true);
 				expect(commands.has("pause")).toBe(true);
 				expect(commands.has("continue")).toBe(true);
 				expect(commands.has("cliproxyapi-refresh")).toBe(true);
-				expect(commands.has("cliproxyapi")).toBe(false);
+				expect(commands.has("cliproxyapi")).toBe(true);
 				expect(pi.unregisterProvider).toHaveBeenCalledWith("cliproxyapi");
 				expect(pi.registerProvider).toHaveBeenCalledWith(
 					"cliproxyapi",
@@ -263,7 +263,7 @@ describe("pi 0.82.0 compatibility", () => {
 		});
 	});
 
-	it("loads configured models without registering /cliproxyapi", async () => {
+	it("loads configured models and registers the /cliproxyapi quota overlay", async () => {
 		await withTempAgentDir(async (agentDir) => {
 			writeFileSync(
 				join(agentDir, AUTH_FILE_NAME),
@@ -295,13 +295,13 @@ describe("pi 0.82.0 compatibility", () => {
 			try {
 				await expect(providerExtension(pi)).resolves.toBeUndefined();
 				expect(fetchMock).toHaveBeenCalled();
-				expect(commands.size).toBe(5);
+				expect(commands.size).toBe(6);
 				expect(commands.has("fast")).toBe(true);
 				expect(commands.has("ultrafast")).toBe(true);
 				expect(commands.has("pause")).toBe(true);
 				expect(commands.has("continue")).toBe(true);
 				expect(commands.has("cliproxyapi-refresh")).toBe(true);
-				expect(commands.has("cliproxyapi")).toBe(false);
+				expect(commands.has("cliproxyapi")).toBe(true);
 				expect(pi.registerProvider).toHaveBeenCalledWith(
 					"cliproxyapi",
 					expect.objectContaining({

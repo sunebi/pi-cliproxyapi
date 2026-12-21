@@ -1,5 +1,5 @@
 {
-	"name": "@router-for-me/pi-cliproxyapi-provider",
+	"name": "@sunebi/pi-cliproxyapi",
 	"version": "1.5.3",
 	"description": "Pi provider extension that auto-registers CLIProxyAPI models, plus TUI elapsed/TPS status",
 	"type": "module",
@@ -12,11 +12,11 @@
 	"license": "MIT",
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/router-for-me/pi-cliproxyapi-provider.git"
+		"url": "git+https://github.com/sunebi/pi-cliproxyapi.git"
 	},
-	"homepage": "https://github.com/router-for-me/pi-cliproxyapi-provider#readme",
+	"homepage": "https://github.com/sunebi/pi-cliproxyapi#readme",
 	"bugs": {
-		"url": "https://github.com/router-for-me/pi-cliproxyapi-provider/issues"
+		"url": "https://github.com/sunebi/pi-cliproxyapi/issues"
 	},
 	"publishConfig": {
 		"access": "public"
@@ -39,7 +39,8 @@
 	},
 	"peerDependencies": {
 		"@earendil-works/pi-ai": "*",
-		"@earendil-works/pi-coding-agent": ">=0.82.0"
+		"@earendil-works/pi-coding-agent": ">=0.82.0",
+		"@earendil-works/pi-tui": "*"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.5.3",
