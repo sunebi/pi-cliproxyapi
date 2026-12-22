@@ -46,6 +46,217 @@ export function resolveConfigurationUpdateEffort(
   return model.thinkingLevelMap?.[options.reasoningEffort] ?? options.reasoningEffort
 }
 
+type WireItem = WireInputItemLike | undefined
+
+/**
+ * A turn of a single origin pass: it starts at a user message or a block of tool outputs and ends at the
+ * next turn start. A tool continuation remembers where its prompt ends (last tool output, trailing metadata
+ * included), the exact boundary where its update was transmitted.
+ */
+interface Turn {
+  startIndex: number
+  update: WireInputItemLike | undefined
+  answered: boolean
+  toolContinuation: boolean
+  promptEnd: number
+}
+
+interface TurnScan {
+  turns: Turn[]
+  /** Updates recorded before any turn, when history starts mid-conversation, by index. */
+  orphans: Map<number, WireInputItemLike>
+  /** The last forward update, and whether nothing pertinent follows it. */
+  trailing?: { update: WireInputItemLike, last: boolean }
+}
+
+/** Updates to place right before the item at an index, and right after it. */
+interface Announcements {
+  before: Map<number, WireInputItemLike>
+  after: Map<number, WireInputItemLike>
+}
+
+function effortOf(update: WireItem): string | undefined {
+  return typeof update?.reasoning?.effort === 'string'
+    ? update.reasoning.effort
+    : undefined
+}
+
+function isAssistantItem(item: WireItem): boolean {
+  if (!item || item.type === undefined || !ASSISTANT_ITEM_TYPES.has(item.type))
+    return false
+
+  // Typed user/developer messages are prompts, not assistant output.
+  return item.type !== 'message' || item.role === 'assistant' || item.role === undefined
+}
+
+function isTurnStart(item: WireItem): boolean {
+  return item?.role === 'user' || item?.type === 'function_call_output' || item?.type === 'custom_tool_call_output'
+}
+
+function isPertinent(item: WireItem): boolean {
+  return isTurnStart(item) || isAssistantItem(item)
+}
+
+/** Marks the turn answered, or moves the end of a tool continuation prompt that is not answered yet. */
+function trackTurnItem(turn: Turn | undefined, item: WireItem, index: number): void {
+  if (!turn)
+    return
+
+  if (isAssistantItem(item)) {
+    turn.answered = true
+    return
+  }
+
+  if (turn.toolContinuation && !turn.answered && item?.type !== 'configuration_update')
+    turn.promptEnd = index
+}
+
+/**
+ * Splits the input into turns and sorts every update but the first one. A historical update governs the
+ * assistant output that follows it, so its turn keeps the first one. A forward update governs the next
+ * turn, and the last one of a run wins.
+ */
+function scanTurns(items: WireItem[], firstUpdateIndex: number): TurnScan {
+  const scan: TurnScan = {
+    turns: [],
+    orphans: new Map(),
+  }
+
+  let previousPertinent: WireItem
+  let pendingUpdate: WireInputItemLike | undefined
+
+  for (const [index, item] of items.entries()) {
+    if (isTurnStart(item) && !isTurnStart(previousPertinent)) {
+      scan.turns.push({
+        startIndex: index,
+        update: pendingUpdate,
+        answered: false,
+        toolContinuation: item?.role !== 'user',
+        promptEnd: index,
+      })
+      pendingUpdate = undefined
+    }
+
+    if (isPertinent(item))
+      previousPertinent = item
+
+    const turn = scan.turns.at(-1)
+
+    trackTurnItem(turn, item, index)
+
+    if (item?.type !== 'configuration_update' || index === firstUpdateIndex)
+      continue
+
+    const nextPertinent = items.slice(index + 1).find(entry => isPertinent(entry))
+
+    if (!isAssistantItem(nextPertinent)) {
+      pendingUpdate = item
+      scan.trailing = { update: item, last: nextPertinent === undefined }
+    }
+    else if (turn) {
+      turn.update ??= item
+    }
+    else {
+      scan.orphans.set(index, item)
+    }
+  }
+
+  return scan
+}
+
+/**
+ * One announcement per effort change: before the user message of a turn, or right after the full prompt
+ * of a tool continuation, the same boundary the update occupied when first transmitted. Also returns the
+ * effort in force after the last turn.
+ */
+function planAnnouncements(turns: Turn[], startEffort: string): Announcements & { effort: string } {
+  const before = new Map<number, WireInputItemLike>()
+  const after = new Map<number, WireInputItemLike>()
+  let effort = startEffort
+
+  for (const { update, toolContinuation, startIndex, promptEnd } of turns) {
+    const turnEffort = effortOf(update)
+
+    if (!update || turnEffort === undefined || turnEffort === effort)
+      continue
+
+    if (toolContinuation)
+      after.set(promptEnd, update)
+    else
+      before.set(startIndex, update)
+
+    effort = turnEffort
+  }
+
+  return { before, after, effort }
+}
+
+/**
+ * The last forward update governs the current (unanswered) turn. The converter already attached it to that
+ * turn; re-decide it so its announcement is placed before the turn's user message. Returns whether the
+ * update has to stay at the end instead.
+ */
+function placeTrailingUpdate(
+  items: WireItem[],
+  turns: Turn[],
+  before: Map<number, WireInputItemLike>,
+  update: WireInputItemLike,
+  currentEffort: string,
+  baseEffort: string,
+): boolean {
+  const target = turns.findLast(turn => !turn.answered)
+  let effort = currentEffort
+
+  if (target && before.get(target.startIndex) === update) {
+    before.delete(target.startIndex)
+
+    // Announcing it advanced the tracked effort; step back to the effort announced by the preceding turns.
+    effort = turns
+      .slice(0, turns.indexOf(target))
+      .map(turn => effortOf(before.get(turn.startIndex)))
+      .findLast(announced => announced !== undefined) ?? baseEffort
+  }
+
+  if (effortOf(update) === effort)
+    return false
+
+  if (target && items[target.startIndex]?.role === 'user') {
+    before.set(target.startIndex, update)
+    return false
+  }
+
+  // Tool-loop continuation or no turn to attach to: keep the update
+  // in force from the end instead of rewriting history.
+  return true
+}
+
+/** The input without its updates, orphans aside, and with the announcements in place. */
+function rebuildInput(items: WireItem[], orphans: Map<number, WireInputItemLike>, { before, after }: Announcements): WireItem[] {
+  const reshaped: WireItem[] = []
+
+  for (const [index, item] of items.entries()) {
+    if (item?.type === 'configuration_update') {
+      if (orphans.has(index))
+        reshaped.push(item)
+
+      continue
+    }
+
+    const announcedBefore = before.get(index)
+    const announcedAfter = after.get(index)
+
+    if (announcedBefore)
+      reshaped.push(announcedBefore)
+
+    reshaped.push(item)
+
+    if (announcedAfter)
+      reshaped.push(announcedAfter)
+  }
+
+  return reshaped
+}
+
 /**
  * Reshape configuration_update placement to the documented mid-conversation
  * semantics (https://developers.openai.com/api/docs/guides/reasoning#change-reasoning-mid-conversation):
@@ -64,250 +275,39 @@ export function resolveConfigurationUpdateEffort(
 export function reshapeConfigurationUpdates<T extends Record<string, unknown>>(body: T): T {
   const input = (body as { input?: unknown }).input
 
-  if (!Array.isArray(input)) {
+  if (!Array.isArray(input))
     return body
-  }
 
-  const items = input as WireInputItemLike[]
-  const firstUpdate = items.find(item => item?.type === 'configuration_update')
+  const items = input as WireItem[]
+  const firstUpdateIndex = items.findIndex(item => item?.type === 'configuration_update')
 
-  if (!firstUpdate) {
+  if (firstUpdateIndex === -1)
     return body
-  }
 
-  const firstEffort = typeof firstUpdate.reasoning?.effort === 'string'
-    ? firstUpdate.reasoning.effort
-    : undefined
+  const baseEffort = effortOf(items[firstUpdateIndex]) ?? MID_CONVO_BASELINE_EFFORT
+  const { turns, orphans, trailing } = scanTurns(items, firstUpdateIndex)
 
-  const isAssistantItem = (item: WireInputItemLike | undefined): boolean => {
-    if (!item || item.type === undefined || !ASSISTANT_ITEM_TYPES.has(item.type)) {
-      return false
-    }
-    // Typed user/developer messages are prompts, not assistant output.
-    return item.type !== 'message' || item.role === 'assistant' || item.role === undefined
-  }
+  // Orphan updates stay at the exact chronological boundary where they were recorded. They seed the tracked
+  // effort in order, so later changes compare against the actual wire state.
+  const orphanEffort = [
+    ...orphans.values(),
+  ].map(update => effortOf(update)).findLast(effort => effort !== undefined)
 
-  const isTurnStart = (item: WireInputItemLike | undefined): boolean =>
-    item?.role === 'user' || item?.type === 'function_call_output' || item?.type === 'custom_tool_call_output'
+  const announcements = planAnnouncements(turns, orphanEffort ?? baseEffort)
 
-  const isPertinent = (item: WireInputItemLike | undefined): boolean => isTurnStart(item) || isAssistantItem(item)
+  const trailingAtEnd = trailing?.last === true
+    && placeTrailingUpdate(items, turns, announcements.before, trailing.update, announcements.effort, baseEffort)
 
-  const effortOf = (update: WireInputItemLike): string | undefined =>
-    typeof update.reasoning?.effort === 'string'
-      ? update.reasoning.effort
-      : undefined
+  const reshaped = rebuildInput(items, orphans, announcements)
 
-  // Gather the turns of a single origin pass: each turn starts at a user
-  // message or a block of tool outputs and ends at the next turn start.
-  // Tool-continuation turns remember the exact prompt boundary where their
-  // update was transmitted (last tool output, trailing metadata included).
-  interface TurnSegment {
-    startIndex: number
-    update: WireInputItemLike | undefined
-    answered: boolean
-    toolContinuation: boolean
-    lastToolOutputIndex: number
-    promptBoundaryIndex: number
-  }
+  if (trailing && trailingAtEnd)
+    reshaped.push(trailing.update)
 
-  const turns: TurnSegment[] = []
-  let seenFirstUpdate = false
-  let pendingForwardUpdate: WireInputItemLike | undefined
-  let trailingForwardUpdate: WireInputItemLike | undefined
-  let trailingForwardIsTrailing = false
-  const orphanUpdates: Array<{ update: WireInputItemLike, anchorIndex: number }> = []
+  const reasoning = (body as { reasoning?: unknown }).reasoning
 
-  for (let index = 0; index < items.length; index++) {
-    const item = items[index]!
-    const previousPertinent = items.slice(0, index).findLast(entry => isPertinent(entry))
-
-    if (isTurnStart(item) && !(previousPertinent && isTurnStart(previousPertinent))) {
-      turns.push({
-        startIndex: index,
-        update: pendingForwardUpdate,
-        answered: false,
-        toolContinuation: item?.role !== 'user',
-        lastToolOutputIndex: -1,
-        promptBoundaryIndex: -1,
-      })
-      pendingForwardUpdate = undefined
-    }
-
-    const currentTurn = turns[turns.length - 1]
-
-    if (currentTurn) {
-      if (isAssistantItem(item)) {
-        currentTurn.answered = true
-      }
-      else if (currentTurn.toolContinuation && !currentTurn.answered && item?.type !== 'configuration_update') {
-        if (isTurnStart(item)) {
-          currentTurn.lastToolOutputIndex = index
-        }
-        currentTurn.promptBoundaryIndex = index
-      }
-    }
-
-    if (item?.type !== 'configuration_update') {
-      continue
-    }
-
-    if (!seenFirstUpdate) {
-      seenFirstUpdate = true
-      continue
-    }
-
-    let nextPertinent: WireInputItemLike | undefined
-
-    for (let scan = index + 1; scan < items.length; scan++) {
-      if (isPertinent(items[scan])) {
-        nextPertinent = items[scan]
-        break
-      }
-    }
-
-    if (nextPertinent && isAssistantItem(nextPertinent)) {
-      // Historical update governing the assistant output that follows.
-      if (currentTurn) {
-        currentTurn.update ??= item
-      }
-      else {
-        orphanUpdates.push({ update: item, anchorIndex: index })
-      }
-    }
-    else {
-      // Forward or trailing update; the last one of a run wins.
-      pendingForwardUpdate = item
-      trailingForwardUpdate = item
-      trailingForwardIsTrailing = items.slice(index + 1).every(entry => !isPertinent(entry))
-    }
-  }
-
-  // Orphan updates (history starting mid-conversation, before any turn)
-  // stay at the exact chronological boundary where they were recorded;
-  // seed the tracked effort from them in order so later changes compare
-  // against the actual wire state.
-  let trackedEffort = firstEffort ?? MID_CONVO_BASELINE_EFFORT
-  const orphanByAnchorIndex = new Map<number, WireInputItemLike>()
-
-  for (const orphan of orphanUpdates) {
-    const orphanEffort = effortOf(orphan.update)
-
-    if (orphanEffort !== undefined) {
-      trackedEffort = orphanEffort
-    }
-
-    orphanByAnchorIndex.set(orphan.anchorIndex, orphan.update)
-  }
-
-  const announcementByIndex = new Map<number, WireInputItemLike>()
-  const announcementAfterIndex = new Map<number, WireInputItemLike>()
-  let currentEffort = trackedEffort
-
-  for (const turn of turns) {
-    const effort = turn.update
-      ? effortOf(turn.update)
-      : undefined
-    if (effort !== undefined && effort !== currentEffort) {
-      if (turn.toolContinuation) {
-        // Tool continuations announce right after their full prompt
-        // (tool outputs plus any trailing metadata), the same boundary
-        // the update occupied when first transmitted.
-        const boundaryIndex = [turn.promptBoundaryIndex, turn.lastToolOutputIndex].find(index => index !== -1)
-          ?? turn.startIndex
-        announcementAfterIndex.set(boundaryIndex, turn.update!)
-      }
-      else {
-        announcementByIndex.set(turn.startIndex, turn.update!)
-      }
-      currentEffort = effort
-    }
-  }
-
-  const trailingTarget = turns.findLast(turn => !turn.answered)
-  let trailingAtEnd = false
-
-  if (trailingForwardUpdate && trailingForwardIsTrailing) {
-    // The last forward update governs the current (unanswered) turn. The
-    // converter already attached it to that turn; re-decide it here so its
-    // announcement is placed before the turn's user message.
-    if (trailingTarget && announcementByIndex.get(trailingTarget.startIndex) === trailingForwardUpdate) {
-      announcementByIndex.delete(trailingTarget.startIndex)
-      // Announcing it advanced the tracked effort; step back to the
-      // effort announced by the preceding turns before comparing.
-      let effortBefore = firstEffort ?? MID_CONVO_BASELINE_EFFORT
-
-      for (const turn of turns) {
-        if (turn === trailingTarget) {
-          break
-        }
-
-        const announced = announcementByIndex.get(turn.startIndex)
-
-        const announcedEffort = announced
-          ? effortOf(announced)
-          : undefined
-
-        if (announcedEffort !== undefined) {
-          effortBefore = announcedEffort
-        }
-      }
-
-      currentEffort = effortBefore
-    }
-
-    const effort = effortOf(trailingForwardUpdate)
-
-    if (effort === undefined || effort !== currentEffort) {
-      if (trailingTarget && items[trailingTarget.startIndex]?.role === 'user') {
-        announcementByIndex.set(trailingTarget.startIndex, trailingForwardUpdate)
-      }
-      else {
-        // Tool-loop continuation or no turn to attach to: keep the
-        // update in force from the end instead of rewriting history.
-        trailingAtEnd = true
-      }
-    }
-  }
-
-  const reshaped: WireInputItemLike[] = []
-
-  for (let index = 0; index < items.length; index++) {
-    const item = items[index]!
-
-    if (item?.type === 'configuration_update') {
-      const orphan = orphanByAnchorIndex.get(index)
-
-      if (orphan) {
-        reshaped.push(orphan)
-      }
-
-      continue
-    }
-
-    const announced = announcementByIndex.get(index)
-
-    if (announced) {
-      reshaped.push(announced)
-    }
-
-    reshaped.push(item)
-    const announcedAfter = announcementAfterIndex.get(index)
-
-    if (announcedAfter) {
-      reshaped.push(announcedAfter)
-    }
-  }
-
-  if (trailingAtEnd && trailingForwardUpdate) {
-    reshaped.push(trailingForwardUpdate)
-  }
-
-  const reasoning = (body as { reasoning?: { effort?: unknown } }).reasoning
-
-  const nextReasoning
-    = reasoning && typeof reasoning === 'object'
-      ? { ...reasoning, effort: firstEffort ?? MID_CONVO_BASELINE_EFFORT }
-      : { effort: firstEffort ?? MID_CONVO_BASELINE_EFFORT, summary: 'auto' }
+  const nextReasoning = reasoning && typeof reasoning === 'object'
+    ? { ...reasoning, effort: baseEffort }
+    : { effort: baseEffort, summary: 'auto' }
 
   return { ...body, input: reshaped, reasoning: nextReasoning }
 }
