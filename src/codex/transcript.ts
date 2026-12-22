@@ -32,6 +32,80 @@ function extractContentText(content: unknown, preserveWhitespace: boolean): stri
   return ''
 }
 
+/** Tool declarations by name; entries without a name are skipped. */
+function namedTools(declarations: unknown): Map<string, unknown> {
+  const tools = new Map<string, unknown>()
+
+  if (!Array.isArray(declarations))
+    return tools
+
+  for (const tool of declarations) {
+    if (tool && typeof tool === 'object' && 'name' in tool && typeof tool.name === 'string')
+      tools.set(tool.name, tool)
+  }
+
+  return tools
+}
+
+/** Applies the section updates of one system message: `null` removes a section, text replaces it. */
+function applySections(
+  sections: Map<string, string>,
+  updates: TranscriptMessage['sections'],
+  preserveWhitespace: boolean,
+): void {
+  if (!updates || typeof updates !== 'object')
+    return
+
+  for (const [name, text] of Object.entries(updates)) {
+    if (text === null || text === undefined) {
+      sections.delete(name)
+      continue
+    }
+
+    if (typeof text !== 'string')
+      continue
+
+    const section = preserveWhitespace
+      ? text
+      : text.trim()
+
+    if (section)
+      sections.set(name, section)
+  }
+}
+
+/** The system prompt and tools that the system messages of a transcript add up to, in order. */
+function collectSystem(
+  systemMessages: TranscriptMessage[],
+  initialTools: unknown,
+  preserveWhitespace: boolean,
+): { prompt: string, tools: unknown[] } {
+  const texts: string[] = []
+  const sections = new Map<string, string>()
+  const tools = namedTools(initialTools)
+
+  for (const message of systemMessages) {
+    texts.push(extractContentText(message.content, preserveWhitespace))
+    applySections(sections, message.sections, preserveWhitespace)
+
+    for (const name of namedTools(message.toolsRemoved).keys())
+      tools.delete(name)
+
+    for (const [name, tool] of namedTools(message.toolsAdded))
+      tools.set(name, tool)
+  }
+
+  return {
+    prompt: [
+      ...texts,
+      ...sections.values(),
+    ].filter(Boolean).join('\n\n'),
+    tools: [
+      ...tools.values(),
+    ],
+  }
+}
+
 /**
  * Adapt a pi >=0.86.0 TranscriptContext into a classic Context with top-level systemPrompt and tools.
  *
@@ -44,105 +118,34 @@ export function adaptTranscriptContext(
   context: Context | { messages?: unknown[], [key: string]: unknown },
   preserveSystemWhitespace = false,
 ): Context {
-  if (!context || !Array.isArray(context.messages)) {
+  if (!context || !Array.isArray(context.messages))
     return context as Context
-  }
 
-  const rawMessages = context.messages as TranscriptMessage[]
-  const hasSystemMessage = rawMessages.some(m => m && m.role === 'system')
+  const messages = (context.messages as TranscriptMessage[]).filter(message => message && typeof message === 'object')
+  const systemMessages = messages.filter(message => message.role === 'system')
 
-  if (!hasSystemMessage) {
+  if (systemMessages.length === 0)
     return context as Context
-  }
 
-  let leadingText = ''
-  const sections = new Map<string, string>()
-  const toolsMap = new Map<string, unknown>()
+  const system = collectSystem(systemMessages, context.tools, preserveSystemWhitespace)
 
-  if (Array.isArray(context.tools)) {
-    for (const tool of context.tools) {
-      if (tool && typeof tool === 'object' && 'name' in tool && typeof tool.name === 'string') {
-        toolsMap.set(tool.name, tool)
-      }
-    }
-  }
+  const fallbackPrompt = typeof context.systemPrompt === 'string'
+    ? context.systemPrompt
+    : undefined
 
-  const nonSystemMessages: unknown[] = []
+  const fallbackTools = Array.isArray(context.tools) && context.tools.length > 0
+    ? context.tools
+    : undefined
 
-  for (const msg of rawMessages) {
-    if (!msg || typeof msg !== 'object')
-      continue
-
-    if (msg.role === 'system') {
-      const text = extractContentText(msg.content, preserveSystemWhitespace)
-
-      if (text) {
-        leadingText = leadingText
-          ? `${leadingText}\n\n${text}`
-          : text
-      }
-
-      if (msg.sections && typeof msg.sections === 'object') {
-        for (const [name, sectionText] of Object.entries(msg.sections)) {
-          if (sectionText === null || sectionText === undefined) {
-            sections.delete(name)
-          }
-          else if (typeof sectionText === 'string') {
-            const section = preserveSystemWhitespace
-              ? sectionText
-              : sectionText.trim()
-            if (section)
-              sections.set(name, section)
-          }
-        }
-      }
-
-      if (Array.isArray(msg.toolsRemoved)) {
-        for (const tool of msg.toolsRemoved) {
-          if (tool && typeof tool.name === 'string') {
-            toolsMap.delete(tool.name)
-          }
-        }
-      }
-
-      if (Array.isArray(msg.toolsAdded)) {
-        for (const tool of msg.toolsAdded) {
-          if (tool && typeof tool === 'object' && 'name' in tool && typeof tool.name === 'string') {
-            toolsMap.set(tool.name, tool)
-          }
-        }
-      }
-    }
-    else {
-      nonSystemMessages.push(msg)
-    }
-  }
-
-  const sectionParts = [
-    ...sections.values(),
-  ]
-
-  const extractedSystemPrompt = [leadingText, ...sectionParts].filter(Boolean).join('\n\n')
-
-  const finalSystemPrompt
-    = extractedSystemPrompt || (typeof context.systemPrompt === 'string'
-      ? context.systemPrompt
-      : undefined)
-
-  const finalTools
-    = toolsMap.size > 0
-      ? [
-          ...toolsMap.values(),
-        ]
-      : Array.isArray(context.tools) && context.tools.length > 0
-        ? context.tools
-        : undefined
+  const tools = system.tools.length > 0
+    ? system.tools
+    : fallbackTools
 
   return {
     ...(context as Record<string, unknown>),
-    systemPrompt: finalSystemPrompt,
-    tools: finalTools as Context['tools'],
-    messages: nonSystemMessages as Context['messages'],
+    systemPrompt: system.prompt || fallbackPrompt,
+    tools: tools as Context['tools'],
+    messages: messages.filter(message => message.role !== 'system') as Context['messages'],
   }
 }
 
