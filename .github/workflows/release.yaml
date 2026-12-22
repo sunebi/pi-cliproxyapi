@@ -39,7 +39,7 @@ jobs:
           if bun info "$(jq -r .name package.json)@${GITHUB_REF_NAME#v}" version > /dev/null 2>&1; then
             echo "This version is already on npm"
           else
-            npm publish
+            bunx npm@11 stage publish
           fi
 
       - name: Create the GitHub release
