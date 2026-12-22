@@ -2,7 +2,7 @@ import type { Api, Context, Model, SimpleStreamOptions } from '@earendil-works/p
 
 import type { CliproxyCodexStreamSimple } from './load.ts'
 
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 
 import {
   applyServiceTierPayloadHook,
@@ -167,6 +167,11 @@ const model = {
 } as Model<Api>
 
 describe('prompt caching for GPT Responses', () => {
+  // The first load patches and imports pi-ai's Codex module, which takes over 5 s on a cold Windows runner.
+  beforeAll(async () => {
+    await loadCliproxyCodexStreams()
+  }, 30_000)
+
   const systemPrompt = '  Follow the project\'s rules.\n\n'
 
   const sseOptions = (captured: CapturedRequest[]): SimpleStreamOptions => ({

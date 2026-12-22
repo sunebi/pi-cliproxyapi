@@ -166,8 +166,9 @@ describe('parseUsageDocument', () => {
   })
 
   it('removes terminal control characters from text', () => {
+    // Node versions disagree on a BEL right after an escape sequence, so the BEL comes first.
     const body = bridgeDocument([
-      bridgeAccount({ label: 'a@example.com\u001B[31m\u0007' }),
+      bridgeAccount({ label: 'a@example.com\u0007\u001B[31m' }),
     ])
 
     expect(parseUsageDocument(body)?.accounts[0]?.label).toBe('a@example.com ')
