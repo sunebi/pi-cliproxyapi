@@ -1,5 +1,3 @@
-import type { CodexClientModel } from './catalog.ts'
-
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -69,9 +67,8 @@ describe('model mapping helpers', () => {
       ],
     })).toBe(true)
 
-    expect(supportsFastServiceTier({
-      service_tiers: [null],
-    } as unknown as CodexClientModel)).toBe(true)
+    // The catalog is JSON from the proxy, so malformed tiers arrive through JSON.parse.
+    expect(supportsFastServiceTier(JSON.parse('{ "service_tiers": [null] }'))).toBe(true)
 
     expect(supportsFastServiceTier({ service_tiers: [] })).toBe(false)
   })
@@ -86,7 +83,7 @@ describe('model mapping helpers', () => {
       additional_speed_tiers: ['FAST'],
     })).toBe(false)
 
-    expect(supportsFastServiceTier({ service_tiers: {} } as unknown as CodexClientModel)).toBe(false)
+    expect(supportsFastServiceTier(JSON.parse('{ "service_tiers": {} }'))).toBe(false)
   })
 
   it('maps codex catalog entries to pi models', () => {

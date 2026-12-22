@@ -1,9 +1,10 @@
 import type { AssistantMessage } from '@earendil-works/pi-ai'
-import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent'
+import type { ExtensionContext } from '@earendil-works/pi-coding-agent'
 import { isRetryableAssistantError } from '@earendil-works/pi-ai'
 
 import { describe, expect, it } from 'vitest'
 
+import { fakePi } from './fixtures.ts'
 import { normalizeTransientNetworkError, registerTransientNetworkErrorRetry } from './retry.ts'
 
 const TRANSIENT_STREAM_ERRORS = [
@@ -61,16 +62,11 @@ describe('transient network error normalization', () => {
   })
 
   it('only rewrites assistant errors from the registered provider', () => {
-    let handler: ((event: any, ctx: ExtensionContext) => unknown) | undefined
-
-    const pi = {
-      on: (event: string, candidate: (event: any, ctx: ExtensionContext) => unknown) => {
-        if (event === 'message_end')
-          handler = candidate
-      },
-    } as unknown as ExtensionAPI
+    const { pi, handlers } = fakePi()
 
     registerTransientNetworkErrorRetry(pi, 'cliproxyapi')
+
+    const [handler] = handlers.get('message_end') ?? []
 
     if (!handler)
       throw new Error('message_end handler was not registered')

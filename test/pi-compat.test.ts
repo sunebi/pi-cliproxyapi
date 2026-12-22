@@ -5,7 +5,12 @@ import type {
   SimpleStreamOptions,
   TranscriptContext,
 } from '@earendil-works/pi-ai'
-import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from '@earendil-works/pi-coding-agent'
+import type {
+  ExtensionAPI,
+  ExtensionCommandContext,
+  ExtensionContext,
+  ProviderConfig,
+} from '@earendil-works/pi-coding-agent'
 
 import type { CliproxyCodexStreamSimple } from '../src/codex/load.ts'
 
@@ -22,6 +27,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PROACTIVE_COMPACTION_ERROR_PREFIX } from '../src/auto-compact.ts'
 import * as codexStream from '../src/codex/load.ts'
 import { AUTH_FILE_NAME } from '../src/config.ts'
+import { fake, fakePi } from '../src/fixtures.ts'
 import providerExtension from '../src/index.ts'
 import { COMPAT_SOURCE_ID, resetCompatCoordinator } from '../src/provider/stream.ts'
 
@@ -67,10 +73,9 @@ async function withTempAgentDir(run: (agentDir: string) => Promise<void>): Promi
 }
 
 function createPiMock(commands: Map<string, Parameters<ExtensionAPI['registerCommand']>[1]>) {
-  const handlers = new Map<string, Array<(event: unknown, ctx: ExtensionContext) => unknown>>()
   const registeredModels = new Map<string, Model<Api>>()
 
-  const pi = {
+  const { pi, handlers } = fakePi({
     registerCommand: vi.fn((name: string, options: Parameters<ExtensionAPI['registerCommand']>[1]) => {
       commands.set(name, options)
     }),
@@ -80,11 +85,8 @@ function createPiMock(commands: Map<string, Parameters<ExtensionAPI['registerCom
           registeredModels.delete(key)
       }
     }),
-    registerProvider: vi.fn((providerId: string, config: Record<string, unknown>) => {
-      const models = Array.isArray(config.models)
-        ? config.models
-        : []
-      for (const model of models) {
+    registerProvider: vi.fn((providerId: string, config: ProviderConfig) => {
+      for (const model of config.models ?? []) {
         const entry = model as Model<Api>
         registeredModels.set(`${providerId}/${entry.id}`, {
           ...entry,
@@ -95,13 +97,7 @@ function createPiMock(commands: Map<string, Parameters<ExtensionAPI['registerCom
       }
     }),
     setModel: vi.fn(async () => true),
-    on: vi.fn((event: string, handler: (event: unknown, ctx: ExtensionContext) => unknown) => {
-      handlers.set(event, [
-        ...(handlers.get(event) ?? []),
-        handler,
-      ])
-    }),
-  } as unknown as ExtensionAPI
+  })
 
   const modelRegistry = {
     find: (providerId: string, modelId: string) => registeredModels.get(`${providerId}/${modelId}`),
@@ -290,13 +286,13 @@ describe('pi 0.82.0 compatibility', () => {
 
         expect(await captureTier(foregroundStream, currentModel)).toBeUndefined()
 
-        const ctx = {
+        const ctx = fake<ExtensionCommandContext>({
           model: currentModel,
           modelRegistry,
           ui: {
             notify: vi.fn(),
           },
-        } as unknown as ExtensionCommandContext
+        })
 
         await command.handler('', ctx)
 
@@ -484,13 +480,12 @@ describe('pi 0.82.0 compatibility', () => {
         },
       } as Model<Api>
 
-      const mockCtx = {
-        agentDir,
+      const mockCtx = fake<ExtensionContext>({
         cwd: agentDir,
         model: testModel,
         isProjectTrusted: () => false,
         getContextUsage: () => ({ tokens: 372000 - 65536 + 10 }),
-      } as unknown as ExtensionContext
+      })
 
       // Trigger session_start to initialize settingsManager
       const sessionStartHandlers = handlers.get('session_start') ?? []
@@ -756,11 +751,11 @@ describe('pi 0.82.0 compatibility', () => {
 
         expect(shutdownHandlers.length).toBeGreaterThan(0)
 
-        const ctx = {
+        const ctx = fake<ExtensionContext>({
           sessionManager: {
             getSessionId: () => 'session-26',
           },
-        } as unknown as ExtensionContext
+        })
 
         for (const handler of shutdownHandlers) {
           handler({ type: 'session_shutdown', reason: 'quit' }, ctx)
@@ -800,11 +795,11 @@ describe('pi 0.82.0 compatibility', () => {
 
         for (const handler of shutdownHandlers) {
           handler({ type: 'session_shutdown', reason: 'quit' }, {} as ExtensionContext)
-          handler({ type: 'session_shutdown', reason: 'quit' }, {
+          handler({ type: 'session_shutdown', reason: 'quit' }, fake<ExtensionContext>({
             sessionManager: {
               getSessionId: () => '   ',
             },
-          } as unknown as ExtensionContext)
+          }))
         }
 
         expect(closeWebSocketSessionsMock).not.toHaveBeenCalled()
@@ -958,10 +953,9 @@ describe('pi 0.82.0 compatibility', () => {
         }
       }
 
-      const originalWebSocket = globalThis.WebSocket
-      const originalTransport = process.env.CLIPROXYAPI_TRANSPORT;
+      const originalTransport = process.env.CLIPROXYAPI_TRANSPORT
 
-      (globalThis as unknown as { WebSocket: typeof FakeSessionWebSocket }).WebSocket = FakeSessionWebSocket
+      vi.stubGlobal('WebSocket', FakeSessionWebSocket)
       process.env.CLIPROXYAPI_TRANSPORT = 'websocket-cached'
 
       const commandsA = new Map<string, Parameters<ExtensionAPI['registerCommand']>[1]>()
@@ -1043,11 +1037,11 @@ describe('pi 0.82.0 compatibility', () => {
         expect(wsB?.closed).toBe(false)
 
         // Shut down session A while session B is mid-stream.
-        const ctxA = {
+        const ctxA = fake<ExtensionContext>({
           sessionManager: {
             getSessionId: () => sessionAId,
           },
-        } as unknown as ExtensionContext
+        })
 
         for (const handler of mockA.handlers.get('session_shutdown') ?? []) {
           handler({ type: 'session_shutdown', reason: 'quit' }, ctxA)
@@ -1068,11 +1062,11 @@ describe('pi 0.82.0 compatibility', () => {
         ])
 
         // Shutting down session B closes its own cached WebSocket cleanly.
-        const ctxB = {
+        const ctxB = fake<ExtensionContext>({
           sessionManager: {
             getSessionId: () => sessionBId,
           },
-        } as unknown as ExtensionContext
+        })
 
         for (const handler of mockB.handlers.get('session_shutdown') ?? []) {
           handler({ type: 'session_shutdown', reason: 'quit' }, ctxB)
@@ -1084,8 +1078,8 @@ describe('pi 0.82.0 compatibility', () => {
         const cleanupStreams = await codexStream.loadCliproxyCodexStreams(['cliproxyapi'])
 
         cleanupStreams.closeOpenAICodexWebSocketSessions(sessionAId)
-        cleanupStreams.closeOpenAICodexWebSocketSessions(sessionBId);
-        (globalThis as unknown as { WebSocket: typeof WebSocket }).WebSocket = originalWebSocket
+        cleanupStreams.closeOpenAICodexWebSocketSessions(sessionBId)
+        vi.unstubAllGlobals()
 
         if (originalTransport === undefined) {
           delete process.env.CLIPROXYAPI_TRANSPORT

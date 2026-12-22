@@ -165,7 +165,7 @@ describe('adaptTranscriptContext', () => {
 
   it('handles empty or boundary inputs gracefully', () => {
     expect(adaptTranscriptContext({} as Context)).toEqual({})
-    expect(adaptTranscriptContext({ messages: [] } as unknown as Context)).toEqual({ messages: [] })
+    expect(adaptTranscriptContext({ messages: [] })).toEqual({ messages: [] })
   })
 
   it('is idempotent when called multiple times', () => {
@@ -243,7 +243,7 @@ describe('ensureTranscriptContext', () => {
 
   it('leaves empty context untouched', () => {
     expect(ensureTranscriptContext({} as Context)).toEqual({})
-    expect(ensureTranscriptContext({ messages: [] } as unknown as Context)).toEqual({ messages: [] })
+    expect(ensureTranscriptContext({ messages: [] })).toEqual({ messages: [] })
   })
 })
 

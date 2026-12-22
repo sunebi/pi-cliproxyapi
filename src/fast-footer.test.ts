@@ -1,11 +1,12 @@
 import type { Api, Model } from '@earendil-works/pi-ai'
-import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent'
+import type { ExtensionContext } from '@earendil-works/pi-coding-agent'
 import { FooterComponent } from '@earendil-works/pi-coding-agent'
 
 import { describe, expect, it, vi } from 'vitest'
 
 import { FastFooterController, formatFastModelStatus } from './fast-footer.ts'
 import { FastModeController } from './fast.ts'
+import { fake, fakePi } from './fixtures.ts'
 import { PauseController } from './pause.ts'
 
 const model = {
@@ -24,37 +25,33 @@ describe('fast footer model status', () => {
     expect(formatFastModelStatus('gpt-5.6-sol', true, 'xhigh')).toBe('gpt-5.6-sol • xhigh')
   })
 
-  it('refreshes pi\'s built-in footer without replacing it', () => {
+  it('refreshes pi\'s built-in footer without replacing it', async () => {
     const fastMode = new FastModeController(false)
 
     fastMode.setSupportedModelIds([model.id])
     const setFooter = vi.fn()
     const setStatus = vi.fn()
-    const handlers = new Map<string, (event: unknown, ctx: ExtensionContext) => void>()
+    const { pi, emit } = fakePi()
 
-    const pi = {
-      on: (event: string, handler: (event: unknown, ctx: ExtensionContext) => void) => handlers.set(event, handler),
-    } as unknown as ExtensionAPI
-
-    const ctx = {
+    const ctx = fake<ExtensionContext>({
       mode: 'tui',
       model,
       ui: { setFooter, setStatus },
-    } as unknown as ExtensionContext
+    })
 
     const footer = new FastFooterController(model.provider, fastMode)
 
     footer.register(pi)
 
-    handlers.get('session_start')?.({}, ctx)
+    await emit('session_start', {}, ctx)
     footer.refresh(ctx)
 
     expect(setFooter).not.toHaveBeenCalled()
     expect(setStatus).toHaveBeenCalledWith('cliproxyapi-fast-refresh', undefined)
-    handlers.get('session_shutdown')?.({}, ctx)
+    await emit('session_shutdown', {}, ctx)
   })
 
-  it('patches and restores the built-in footer across session reloads', () => {
+  it('patches and restores the built-in footer across session reloads', async () => {
     const originalRender = FooterComponent.prototype.render
 
     const displayModel = {
@@ -65,7 +62,7 @@ describe('fast footer model status', () => {
     }
 
     const stubRender = function stubRender(this: FooterComponent, width: number): string[] {
-      const session = (this as unknown as { session: { state: { model: typeof displayModel } } }).session
+      const session: { state: { model: typeof displayModel } } = Reflect.get(this, 'session')
 
       if (width < 0)
         throw new Error('render failed')
@@ -78,13 +75,9 @@ describe('fast footer model status', () => {
     fastMode.setSupportedModelIds([model.id])
     fastMode.setPreference(true)
     const pauseMode = new PauseController(false)
-    const handlers = new Map<string, (event: unknown, ctx: ExtensionContext) => void>()
+    const { pi, emit } = fakePi()
 
-    const pi = {
-      on: (event: string, handler: (event: unknown, ctx: ExtensionContext) => void) => handlers.set(event, handler),
-    } as unknown as ExtensionAPI
-
-    const ctx = {
+    const ctx = fake<ExtensionContext>({
       mode: 'tui',
       ui: {
         theme: {
@@ -94,7 +87,7 @@ describe('fast footer model status', () => {
           getColorMode: () => '256color',
         },
       },
-    } as unknown as ExtensionContext
+    })
 
     const footer = new FastFooterController(model.provider, fastMode, () => undefined, pauseMode)
     const component = Object.create(FooterComponent.prototype) as FooterComponent
@@ -108,7 +101,7 @@ describe('fast footer model status', () => {
     try {
       FooterComponent.prototype.render = stubRender
       footer.register(pi)
-      handlers.get('session_start')?.({}, ctx)
+      await emit('session_start', {}, ctx)
 
       expect(component.render(80)).toEqual(['gpt-5.4 • xhigh • <yellow>fast</yellow>|false'])
 
@@ -147,19 +140,19 @@ describe('fast footer model status', () => {
       expect(() => component.render(-1)).toThrow('render failed')
       expect(displayModel.contextWindow).toBe(372000)
 
-      handlers.get('session_shutdown')?.({}, ctx)
+      await emit('session_shutdown', {}, ctx)
       expect(FooterComponent.prototype.render).toBe(stubRender)
 
-      handlers.get('session_start')?.({}, ctx)
+      await emit('session_start', {}, ctx)
       expect(component.render(80)).toEqual(['gpt-5.4 • xhigh • <yellow>fast</yellow>|false'])
     }
     finally {
-      handlers.get('session_shutdown')?.({}, ctx)
+      await emit('session_shutdown', {}, ctx)
       FooterComponent.prototype.render = originalRender
     }
   })
 
-  it('uses the compaction threshold for the footer percentage and denominator', () => {
+  it('uses the compaction threshold for the footer percentage and denominator', async () => {
     const originalRender = FooterComponent.prototype.render
 
     const displayModel = {
@@ -170,7 +163,7 @@ describe('fast footer model status', () => {
     }
 
     const stubRender = function stubRender(this: FooterComponent): string[] {
-      const session = (this as unknown as { session: { state: { model: typeof displayModel } } }).session
+      const session: { state: { model: typeof displayModel } } = Reflect.get(this, 'session')
       const contextWindow = session.state.model.contextWindow
 
       return [`${((100000 / contextWindow) * 100).toFixed(1)}%/${Math.round(contextWindow / 1000)}k`]
@@ -183,11 +176,7 @@ describe('fast footer model status', () => {
       reserveTokens: 65536,
     }))
 
-    const handlers = new Map<string, (event: unknown, ctx: ExtensionContext) => void>()
-
-    const pi = {
-      on: (event: string, handler: (event: unknown, ctx: ExtensionContext) => void) => handlers.set(event, handler),
-    } as unknown as ExtensionAPI
+    const { pi, emit } = fakePi()
 
     const ctx = { mode: 'tui' } as ExtensionContext
     const component = Object.create(FooterComponent.prototype) as FooterComponent
@@ -203,16 +192,16 @@ describe('fast footer model status', () => {
     try {
       FooterComponent.prototype.render = stubRender
       footer.register(pi)
-      handlers.get('session_start')?.({}, ctx)
+      await emit('session_start', {}, ctx)
 
       expect(component.render(80)).toEqual(['32.6%/306k'])
-      expect(displayModel.contextWindow).toBe(372000);
+      expect(displayModel.contextWindow).toBe(372000)
 
-      (component as unknown as { autoCompactEnabled: boolean }).autoCompactEnabled = false
+      Reflect.set(component, 'autoCompactEnabled', false)
       expect(component.render(80)).toEqual(['26.9%/372k'])
     }
     finally {
-      handlers.get('session_shutdown')?.({}, ctx)
+      await emit('session_shutdown', {}, ctx)
       FooterComponent.prototype.render = originalRender
     }
   })

@@ -1,7 +1,8 @@
-import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent'
+import type { ExtensionContext } from '@earendil-works/pi-coding-agent'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { fake, fakePi } from './fixtures.ts'
 import { pauseController } from './pause.ts'
 import tpsExtension from './tps.ts'
 
@@ -16,17 +17,11 @@ describe('elapsed timer', () => {
     vi.setSystemTime(0)
     pauseController.setEnabled(false)
 
-    const handlers = new Map<string, (event: unknown, ctx: ExtensionContext) => unknown>()
     const setStatus = vi.fn()
     const notify = vi.fn()
+    const { pi, emit } = fakePi()
 
-    const pi = {
-      on: (event: string, handler: (event: unknown, ctx: ExtensionContext) => unknown) => {
-        handlers.set(event, handler)
-      },
-    } as unknown as ExtensionAPI
-
-    const ctx = {
+    const ctx = fake<ExtensionContext>({
       hasUI: true,
       mode: 'tui',
       ui: {
@@ -36,16 +31,16 @@ describe('elapsed timer', () => {
           fg: (_color: string, text: string) => text,
         },
       },
-    } as unknown as ExtensionContext
+    })
 
     tpsExtension(pi)
-    await handlers.get('before_agent_start')?.({}, ctx)
+    await emit('before_agent_start', {}, ctx)
     await vi.advanceTimersByTimeAsync(1000)
     pauseController.setEnabled(true)
     await vi.advanceTimersByTimeAsync(5000)
     expect(setStatus).toHaveBeenLastCalledWith('tps', 'Elapsed 6s')
 
-    await handlers.get('agent_settled')?.({}, ctx)
+    await emit('agent_settled', {}, ctx)
     expect(setStatus).toHaveBeenLastCalledWith('tps', 'Elapsed 6s')
     await vi.advanceTimersByTimeAsync(2000)
     expect(setStatus).toHaveBeenLastCalledWith('tps', 'Elapsed 6s')
@@ -57,15 +52,9 @@ describe('elapsed timer', () => {
     vi.setSystemTime(0)
     pauseController.setEnabled(false)
 
-    const handlers = new Map<string, (event: unknown, ctx: ExtensionContext) => unknown>()
     const setStatus = vi.fn()
     const notify = vi.fn()
-
-    const pi = {
-      on: (event: string, handler: (event: unknown, ctx: ExtensionContext) => unknown) => {
-        handlers.set(event, handler)
-      },
-    } as unknown as ExtensionAPI
+    const { pi, emit } = fakePi()
 
     const ui = {
       notify,
@@ -75,8 +64,8 @@ describe('elapsed timer', () => {
       },
     }
 
-    const activeCtx = { hasUI: true, mode: 'tui', ui } as unknown as ExtensionContext
-    const shutdownCtx = { hasUI: true, mode: 'tui', ui } as unknown as ExtensionContext
+    const activeCtx = fake<ExtensionContext>({ hasUI: true, mode: 'tui', ui })
+    const shutdownCtx = fake<ExtensionContext>({ hasUI: true, mode: 'tui', ui })
 
     const staleCtx = new Proxy({} as ExtensionContext, {
       get() {
@@ -85,11 +74,11 @@ describe('elapsed timer', () => {
     })
 
     tpsExtension(pi)
-    await handlers.get('before_agent_start')?.({}, activeCtx)
-    await handlers.get('session_shutdown')?.({}, shutdownCtx)
+    await emit('before_agent_start', {}, activeCtx)
+    await emit('session_shutdown', {}, shutdownCtx)
 
-    expect(() => handlers.get('agent_end')?.({ messages: [] }, staleCtx)).not.toThrow()
-    expect(() => handlers.get('agent_settled')?.({}, staleCtx)).not.toThrow()
+    await expect(emit('agent_end', { messages: [] }, staleCtx)).resolves.toBeUndefined()
+    await expect(emit('agent_settled', {}, staleCtx)).resolves.toBeUndefined()
     expect(setStatus).toHaveBeenLastCalledWith('tps', undefined)
   })
 })

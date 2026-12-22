@@ -1,4 +1,4 @@
-import type { ExtensionAPI, ExtensionCommandContext } from '@earendil-works/pi-coding-agent'
+import type { ExtensionCommandContext } from '@earendil-works/pi-coding-agent'
 
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { loadConfigFile, resolvePauseDefault, saveConfigFile } from './config.ts'
+import { fake, fakePi } from './fixtures.ts'
 import {
   PAUSE_POLL_INTERVAL_MS,
   PauseController,
@@ -89,22 +90,16 @@ describe('pauseController', () => {
 describe('pause commands', () => {
   it('sets and persists pause with /pause and /continue', async () => {
     const agentDir = tempAgentDir()
-    const commands = new Map<string, Parameters<ExtensionAPI['registerCommand']>[1]>()
     const notify = vi.fn()
-
-    const pi = {
-      registerCommand: vi.fn((name: string, options: Parameters<ExtensionAPI['registerCommand']>[1]) => {
-        commands.set(name, options)
-      }),
-    } as unknown as ExtensionAPI
+    const { pi, commands } = fakePi()
 
     const controller = new PauseController()
 
     registerPauseCommands({ pi, agentDir, pauseMode: controller })
 
-    const ctx = {
+    const ctx = fake<ExtensionCommandContext>({
       ui: { notify },
-    } as unknown as ExtensionCommandContext
+    })
 
     await commands.get('pause')?.handler('', ctx)
     expect(controller.isEnabled()).toBe(true)

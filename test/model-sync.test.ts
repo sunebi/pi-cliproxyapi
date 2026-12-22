@@ -1,5 +1,5 @@
 import type { Api, Model } from '@earendil-works/pi-ai'
-import type { ExtensionAPI, ExtensionCommandContext } from '@earendil-works/pi-coding-agent'
+import type { ExtensionCommandContext, ExtensionContext } from '@earendil-works/pi-coding-agent'
 
 import type { PiProviderModel } from '../src/models/catalog.ts'
 
@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { CONFIG_FILE_NAME } from '../src/config.ts'
+import { fake, fakePi } from '../src/fixtures.ts'
 import providerExtension from '../src/index.ts'
 import {
   createCodexModel,
@@ -67,34 +68,11 @@ async function withTempAgentDir(run: (agentDir: string) => Promise<void>): Promi
   }
 }
 
-function createPiMock(commands = new Map<string, Parameters<ExtensionAPI['registerCommand']>[1]>()): {
-  pi: ExtensionAPI
-  commands: Map<string, Parameters<ExtensionAPI['registerCommand']>[1]>
-  emit: (event: string, ...args: any[]) => Promise<void>
-} {
-  const listeners = new Map<string, Array<(...args: any[]) => any>>()
-
-  const pi = {
-    registerCommand: vi.fn((name: string, options: Parameters<ExtensionAPI['registerCommand']>[1]) => {
-      commands.set(name, options)
-    }),
-    unregisterProvider: vi.fn(),
+function createPiMock() {
+  return fakePi({
     registerProvider: vi.fn(),
-    on: vi.fn((event: string, handler: (...args: any[]) => any) => {
-      const list = listeners.get(event) ?? []
-
-      list.push(handler)
-      listeners.set(event, list)
-    }),
-  } as unknown as ExtensionAPI
-
-  const emit = async (event: string, ...args: any[]) => {
-    for (const handler of listeners.get(event) ?? []) {
-      await handler(...args)
-    }
-  }
-
-  return { pi, commands, emit }
+    unregisterProvider: vi.fn(),
+  })
 }
 
 afterEach(removeTempAgentDirs)
@@ -316,9 +294,9 @@ describe('provider startup cache behavior', () => {
         const refresh = commands.get('cliproxyapi-refresh')!
         const notify = vi.fn()
 
-        await refresh.handler('', {
+        await refresh.handler('', fake<ExtensionCommandContext>({
           ui: { notify },
-        } as unknown as ExtensionCommandContext)
+        }))
 
         const diskCacheAfterNewerRefresh = loadModelsCache(agentDir, 'http://127.0.0.1:8317')
 
@@ -425,10 +403,10 @@ describe('provider startup cache behavior', () => {
       const { pi, emit } = createPiMock()
       const notify = vi.fn()
 
-      const ctx = {
+      const ctx = fake<ExtensionContext>({
         ui: { notify },
         model: { id: 'gemini-3.8-flash-high', provider: 'cliproxyapi' },
-      }
+      })
 
       try {
         await providerExtension(pi)
@@ -504,10 +482,10 @@ describe('provider startup cache behavior', () => {
       const { pi, emit } = createPiMock()
       const notify = vi.fn()
 
-      const ctx = {
+      const ctx = fake<ExtensionContext>({
         ui: { notify },
         model: { id: 'gemini-3.8-flash-high', provider: 'cliproxyapi' },
-      }
+      })
 
       try {
         await providerExtension(pi)
@@ -563,10 +541,10 @@ describe('provider startup cache behavior', () => {
       const { pi, emit } = createPiMock()
       const notify = vi.fn()
 
-      const ctx = {
+      const ctx = fake<ExtensionContext>({
         ui: { notify },
         model: { id: 'custom-model', provider: 'cliproxyapi' },
-      }
+      })
 
       try {
         await providerExtension(pi)
@@ -617,10 +595,10 @@ describe('provider startup cache behavior', () => {
       const notify = vi.fn()
 
       // Active model is active-model (not the stale one)
-      const ctx = {
+      const ctx = fake<ExtensionContext>({
         ui: { notify },
         model: { id: 'active-model', provider: 'cliproxyapi' },
-      }
+      })
 
       try {
         await providerExtension(pi)
@@ -665,10 +643,10 @@ describe('provider startup cache behavior', () => {
       const { pi, emit } = createPiMock()
       const notify = vi.fn()
 
-      const ctx = {
+      const ctx = fake<ExtensionContext>({
         ui: { notify },
         model: { id: 'active-model', provider: 'cliproxyapi' },
-      }
+      })
 
       try {
         await providerExtension(pi)
@@ -791,11 +769,11 @@ describe('provider startup cache behavior', () => {
       try {
         await providerExtension(pi)
 
-        await emit('session_start', { reason: 'startup' }, {
+        await emit('session_start', { reason: 'startup' }, fake<ExtensionContext>({
           ui: {
             notify: vi.fn(),
           },
-        })
+        }))
 
         await vi.advanceTimersByTimeAsync(100)
 
@@ -862,7 +840,7 @@ describe('provider startup cache behavior', () => {
       const staleErrorMsg
         = 'This extension ctx is stale after session replacement or reload. Do not use a captured pi or command ctx after ctx.newSession(), ctx.fork(), ctx.switchSession(), or ctx.reload().'
 
-      const mockCtx = {
+      const mockCtx = fake<ExtensionContext>({
         ui: {
           notify: vi.fn(),
         },
@@ -871,7 +849,7 @@ describe('provider startup cache behavior', () => {
             throw new Error(staleErrorMsg)
           return { id: 'gpt-4o', provider: 'cliproxyapi' }
         },
-      }
+      })
 
       try {
         await providerExtension(pi)
@@ -947,11 +925,11 @@ describe('provider startup cache behavior', () => {
       try {
         await providerExtension(pi)
 
-        await emit('session_start', { reason: 'startup' }, {
+        await emit('session_start', { reason: 'startup' }, fake<ExtensionContext>({
           ui: {
             notify: vi.fn(),
           },
-        })
+        }))
 
         await vi.advanceTimersByTimeAsync(100)
 
@@ -1035,10 +1013,10 @@ describe('provider startup cache behavior', () => {
       const { pi, emit } = createPiMock()
       const notify = vi.fn()
 
-      const ctx = {
+      const ctx = fake<ExtensionContext>({
         ui: { notify },
         model: { id: 'gemini-3.8-flash-high', provider: 'cliproxyapi' },
-      }
+      })
 
       try {
         await providerExtension(pi)
@@ -1088,9 +1066,9 @@ describe('/cliproxyapi-refresh command', () => {
       const refresh = commands.get('cliproxyapi-refresh')!
       const notify = vi.fn()
 
-      const ctx = {
+      const ctx = fake<ExtensionCommandContext>({
         ui: { notify },
-      } as unknown as ExtensionCommandContext
+      })
 
       await refresh.handler('now', ctx)
       expect(notify).toHaveBeenCalledWith('Usage: /cliproxyapi-refresh', 'error')
@@ -1105,9 +1083,9 @@ describe('/cliproxyapi-refresh command', () => {
       const refresh = commands.get('cliproxyapi-refresh')!
       const notify = vi.fn()
 
-      const ctx = {
+      const ctx = fake<ExtensionCommandContext>({
         ui: { notify },
-      } as unknown as ExtensionCommandContext
+      })
 
       await refresh.handler('', ctx)
       expect(notify).toHaveBeenCalledWith(expect.stringContaining('not configured'), 'error')
@@ -1151,10 +1129,10 @@ describe('/cliproxyapi-refresh command', () => {
         const notify = vi.fn()
         const model = { id: 'refreshed', provider: 'cliproxyapi' } as Model<Api>
 
-        const ctx = {
+        const ctx = fake<ExtensionCommandContext>({
           model,
           ui: { notify },
-        } as unknown as ExtensionCommandContext
+        })
 
         await refresh.handler('', ctx)
 
@@ -1194,10 +1172,10 @@ describe('/cliproxyapi-refresh command', () => {
         const notify = vi.fn()
         const model = { id: 'any', provider: 'cliproxyapi' } as Model<Api>
 
-        const ctx = {
+        const ctx = fake<ExtensionCommandContext>({
           model,
           ui: { notify },
-        } as unknown as ExtensionCommandContext
+        })
 
         await refresh.handler('', ctx)
 
@@ -1347,11 +1325,11 @@ describe('/cliproxyapi-refresh command', () => {
       try {
         await providerExtension(pi)
 
-        await emit('session_start', { reason: 'startup' }, {
+        await emit('session_start', { reason: 'startup' }, fake<ExtensionContext>({
           ui: {
             notify: vi.fn(),
           },
-        })
+        }))
 
         await vi.advanceTimersByTimeAsync(100)
 
@@ -1425,10 +1403,10 @@ describe('/cliproxyapi-refresh command', () => {
       const { pi, emit } = createPiMock()
       const notify = vi.fn()
 
-      const ctx = {
+      const ctx = fake<ExtensionContext>({
         ui: { notify },
         model: { id: 'gemini-3.8-flash-high', provider: 'cliproxyapi' },
-      }
+      })
 
       try {
         await providerExtension(pi)
@@ -1505,11 +1483,11 @@ describe('/cliproxyapi-refresh command', () => {
       try {
         await providerExtension(pi)
 
-        await emit('session_start', { reason: 'startup' }, {
+        await emit('session_start', { reason: 'startup' }, fake<ExtensionContext>({
           ui: {
             notify: vi.fn(),
           },
-        })
+        }))
 
         await vi.advanceTimersByTimeAsync(100)
 
@@ -1588,11 +1566,11 @@ describe('/cliproxyapi-refresh command', () => {
       try {
         await providerExtension(pi)
 
-        await emit('session_start', { reason: 'startup' }, {
+        await emit('session_start', { reason: 'startup' }, fake<ExtensionContext>({
           ui: {
             notify: vi.fn(),
           },
-        })
+        }))
 
         await vi.advanceTimersByTimeAsync(100)
 
@@ -1678,11 +1656,11 @@ describe('/cliproxyapi-refresh command', () => {
       try {
         await providerExtension(pi)
 
-        await emit('session_start', { reason: 'startup' }, {
+        await emit('session_start', { reason: 'startup' }, fake<ExtensionContext>({
           ui: {
             notify: vi.fn(),
           },
-        })
+        }))
 
         const registerCalls = (pi.registerProvider as ReturnType<typeof vi.fn>).mock.calls
         const registerCall = registerCalls.find(([name, config]) => name === 'cliproxyapi' && config.oauth?.login)
@@ -1791,11 +1769,11 @@ describe('/cliproxyapi-refresh command', () => {
       try {
         await providerExtension(pi)
 
-        await emit('session_start', { reason: 'startup' }, {
+        await emit('session_start', { reason: 'startup' }, fake<ExtensionContext>({
           ui: {
             notify: vi.fn(),
           },
-        })
+        }))
 
         await vi.advanceTimersByTimeAsync(100)
 

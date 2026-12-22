@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url'
 
 import { afterEach, describe, expect, it } from 'vitest'
 
+import { fake } from '../fixtures.ts'
 import {
   CODEX_RELATIVE,
   failingResolveSpecifier,
@@ -206,12 +207,12 @@ describe('codex WebSocket transport patch', () => {
       return new Response('', { status: 500, statusText: 'Server Error' })
     }
 
-    const testModel = {
+    const testModel = fake<Model<Api>>({
       id: 'gpt-5.4',
       provider: 'cliproxyapi',
       baseUrl: 'http://127.0.0.1:19999',
       input: ['text'],
-    } as unknown as Model<Api>
+    })
 
     const stream1 = streams.streamSimple(
       testModel,
@@ -228,7 +229,7 @@ describe('codex WebSocket transport patch', () => {
         apiKey: 'test-api-key',
         sessionId: 'test-ws-fallback-sess',
         websocketConnectTimeoutMs: 50,
-        fetch: customFetch as unknown as typeof fetch,
+        fetch: customFetch,
         maxRetries: 0,
       },
     )
@@ -251,7 +252,7 @@ describe('codex WebSocket transport patch', () => {
       {
         apiKey: 'test-api-key',
         sessionId: 'test-ws-fallback-sess',
-        fetch: customFetch as unknown as typeof fetch,
+        fetch: customFetch,
         maxRetries: 0,
       },
     )

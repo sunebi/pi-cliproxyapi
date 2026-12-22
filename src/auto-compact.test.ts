@@ -1,5 +1,5 @@
 import type { Api, AssistantMessage, Model } from '@earendil-works/pi-ai'
-import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent'
+import type { ExtensionContext } from '@earendil-works/pi-coding-agent'
 
 import type { CliproxyCodexStreamSimple } from './codex/load.ts'
 
@@ -17,12 +17,20 @@ import {
   ProactiveCompactionController,
   shouldScheduleProactiveCompaction,
 } from './auto-compact.ts'
+import { fake, fakePi } from './fixtures.ts'
 
 const CONTEXT_WINDOW = 372000
 
 const RESERVE_TOKENS = 65536
 
 const THRESHOLD = CONTEXT_WINDOW - RESERVE_TOKENS
+
+/** OMP hosts hand out a key-value settings manager, sometimes from a promise, where pi has its own class. */
+function mockSettingsManager(manager: unknown): void {
+  const settings: { create: (...args: any[]) => unknown } = SettingsManager
+
+  vi.spyOn(settings, 'create').mockReturnValue(manager)
+}
 
 function assistantMessage(
   totalTokens: number,
@@ -123,11 +131,7 @@ describe('proactive compaction controller', () => {
       compaction: { enabled, reserveTokens: RESERVE_TOKENS },
     })}\n`)
 
-    const handlers = new Map<string, (event: any, ctx: ExtensionContext) => unknown>()
-
-    const pi = {
-      on: (event: string, handler: (event: any, ctx: ExtensionContext) => unknown) => handlers.set(event, handler),
-    } as unknown as ExtensionAPI
+    const { pi, emit } = fakePi()
 
     const closeWebSocketSessions = vi.fn()
     const controller = new ProactiveCompactionController(agentDir, 'cliproxyapi', closeWebSocketSessions)
@@ -143,18 +147,17 @@ describe('proactive compaction controller', () => {
 
     const sessionId = 'session-compact-1'
 
-    const ctx = {
+    const ctx = fake<ExtensionContext>({
       cwd,
       model,
-      sessionId,
       sessionManager: {
         getSessionId: () => sessionId,
       },
       isProjectTrusted: () => false,
       getContextUsage: () => ({ tokens: THRESHOLD + 1, contextWindow: CONTEXT_WINDOW, percent: 82.4 }),
-    } as unknown as ExtensionContext
+    })
 
-    handlers.get('session_start')?.({}, ctx)
+    void emit('session_start', {}, ctx)
 
     const baseResult = {} as ReturnType<CliproxyCodexStreamSimple>
     const baseStream: CliproxyCodexStreamSimple = () => baseResult
@@ -162,7 +165,7 @@ describe('proactive compaction controller', () => {
 
     return {
       ctx,
-      handlers,
+      emit,
       model,
       wrapped,
       baseResult,
@@ -174,9 +177,9 @@ describe('proactive compaction controller', () => {
   }
 
   it('injects one overflow before the next provider request', async () => {
-    const { ctx, handlers, model, wrapped, baseResult, closeWebSocketSessions, sessionId } = setup()
+    const { ctx, emit, model, wrapped, baseResult, closeWebSocketSessions, sessionId } = setup()
 
-    await handlers.get('turn_end')?.({
+    await emit('turn_end', {
       message: assistantMessage(THRESHOLD + 1),
       toolResults: [{}],
     }, ctx)
@@ -193,14 +196,14 @@ describe('proactive compaction controller', () => {
   })
 
   it('closes the reused Codex WebSocket after compaction', async () => {
-    const { ctx, handlers, model, wrapped, baseResult, closeWebSocketSessions, sessionId } = setup()
+    const { ctx, emit, model, wrapped, baseResult, closeWebSocketSessions, sessionId } = setup()
 
-    await handlers.get('turn_end')?.({
+    await emit('turn_end', {
       message: assistantMessage(THRESHOLD + 1),
       toolResults: [{}],
     }, ctx)
 
-    handlers.get('session_compact')?.({ reason: 'overflow', willRetry: true }, ctx)
+    await emit('session_compact', { reason: 'overflow', willRetry: true }, ctx)
     expect(closeWebSocketSessions).toHaveBeenCalledTimes(1)
     expect(closeWebSocketSessions).toHaveBeenCalledWith(sessionId)
     // Compaction replaces the client context; do not inject another overflow
@@ -209,44 +212,44 @@ describe('proactive compaction controller', () => {
     expect(closeWebSocketSessions).toHaveBeenCalledTimes(1)
   })
 
-  it('does not close a WebSocket when the session id is missing', () => {
-    const { handlers, closeWebSocketSessions } = setup()
+  it('does not close a WebSocket when the session id is missing', async () => {
+    const { emit, closeWebSocketSessions } = setup()
 
-    handlers.get('session_compact')?.({ reason: 'manual' }, {
+    await emit('session_compact', { reason: 'manual' }, fake<ExtensionContext>({
       sessionManager: {
         getSessionId: () => '',
       },
-    } as unknown as ExtensionContext)
+    }))
 
     expect(closeWebSocketSessions).not.toHaveBeenCalled()
   })
 
-  it('keeps compaction working if WebSocket close throws', () => {
-    const { ctx, handlers, sessionId, controller } = setup()
+  it('keeps compaction working if WebSocket close throws', async () => {
+    const { ctx, emit, sessionId, controller } = setup()
 
     const closeWebSocketSessions = vi.fn(() => {
       throw new Error('socket already gone')
     })
 
     controller.setCloseWebSocketSessions(closeWebSocketSessions)
-    expect(() => handlers.get('session_compact')?.({}, ctx)).not.toThrow()
+    await expect(emit('session_compact', {}, ctx)).resolves.toBeUndefined()
     expect(closeWebSocketSessions).toHaveBeenCalledWith(sessionId)
   })
 
   it('does not inject the pending overflow into compaction summarization', async () => {
-    const { ctx, handlers, model, wrapped, baseResult } = setup()
+    const { ctx, emit, model, wrapped, baseResult } = setup()
 
-    await handlers.get('turn_end')?.({
+    await emit('turn_end', {
       message: assistantMessage(THRESHOLD + 1),
       toolResults: [{}],
     }, ctx)
 
-    await handlers.get('session_before_compact')?.({}, ctx)
+    await emit('session_before_compact', {}, ctx)
     expect(wrapped(model, { messages: [] })).toBe(baseResult)
   })
 
   it('reloads settings before scheduling', async () => {
-    const { ctx, handlers, model, wrapped, baseResult, settingsPath } = setup()
+    const { ctx, emit, model, wrapped, baseResult, settingsPath } = setup()
 
     writeFileSync(
       settingsPath,
@@ -255,7 +258,7 @@ describe('proactive compaction controller', () => {
       })}\n`,
     )
 
-    await handlers.get('turn_end')?.({
+    await emit('turn_end', {
       message: assistantMessage(THRESHOLD + 1),
       toolResults: [{}],
     }, ctx)
@@ -264,14 +267,14 @@ describe('proactive compaction controller', () => {
   })
 
   it('ignores other providers', async () => {
-    const { ctx, handlers, model, wrapped, baseResult } = setup()
+    const { ctx, emit, model, wrapped, baseResult } = setup()
 
     const message = {
       ...assistantMessage(THRESHOLD + 1),
       provider: 'other',
     }
 
-    await handlers.get('turn_end')?.({
+    await emit('turn_end', {
       message,
       toolResults: [{}],
     }, ctx)
@@ -291,17 +294,13 @@ describe('proactive compaction controller', () => {
       reloadFromDisk: vi.fn(async () => undefined),
     }
 
-    vi.spyOn(SettingsManager, 'create').mockReturnValue(Promise.resolve(manager) as unknown as SettingsManager)
+    mockSettingsManager(Promise.resolve(manager))
 
     const agentDir = mkdtempSync(join(tmpdir(), 'pi-cliproxyapi-omp-agent-'))
     const cwd = mkdtempSync(join(tmpdir(), 'pi-cliproxyapi-omp-cwd-'))
 
     tempDirs.push(agentDir, cwd)
-    const handlers = new Map<string, (event: any, ctx: ExtensionContext) => unknown>()
-
-    const pi = {
-      on: (event: string, handler: (event: any, ctx: ExtensionContext) => unknown) => handlers.set(event, handler),
-    } as unknown as ExtensionAPI
+    const { pi, emit } = fakePi()
 
     const controller = new ProactiveCompactionController(agentDir, 'cliproxyapi')
 
@@ -314,20 +313,20 @@ describe('proactive compaction controller', () => {
       contextWindow: CONTEXT_WINDOW,
     } as Model<Api>
 
-    const ctx = {
+    const ctx = fake<ExtensionContext>({
       cwd,
       model,
       isProjectTrusted: () => false,
       getContextUsage: () => ({ tokens: THRESHOLD + 1, contextWindow: CONTEXT_WINDOW, percent: 82.4 }),
-    } as unknown as ExtensionContext
+    })
 
     const baseResult = {} as ReturnType<CliproxyCodexStreamSimple>
     const baseStream: CliproxyCodexStreamSimple = () => baseResult
     const wrapped = controller.wrapStreamSimple(baseStream)
 
-    await handlers.get('session_start')?.({}, ctx)
+    await emit('session_start', {}, ctx)
 
-    await handlers.get('turn_end')?.({
+    await emit('turn_end', {
       message: assistantMessage(THRESHOLD + 1),
       toolResults: [{}],
     }, ctx)
@@ -358,17 +357,13 @@ describe('proactive compaction controller', () => {
       },
     }
 
-    vi.spyOn(SettingsManager, 'create').mockReturnValue(Promise.resolve(manager) as unknown as SettingsManager)
+    mockSettingsManager(Promise.resolve(manager))
 
     const agentDir = mkdtempSync(join(tmpdir(), 'pi-cliproxyapi-omp-failure-agent-'))
     const cwd = mkdtempSync(join(tmpdir(), 'pi-cliproxyapi-omp-failure-cwd-'))
 
     tempDirs.push(agentDir, cwd)
-    const handlers = new Map<string, (event: any, ctx: ExtensionContext) => unknown>()
-
-    const pi = {
-      on: (event: string, handler: (event: any, ctx: ExtensionContext) => unknown) => handlers.set(event, handler),
-    } as unknown as ExtensionAPI
+    const { pi, emit } = fakePi()
 
     const controller = new ProactiveCompactionController(agentDir, 'cliproxyapi')
 
@@ -381,17 +376,17 @@ describe('proactive compaction controller', () => {
       contextWindow: CONTEXT_WINDOW,
     } as Model<Api>
 
-    const ctx = {
+    const ctx = fake<ExtensionContext>({
       cwd,
       model,
       isProjectTrusted: () => false,
       getContextUsage: () => ({ tokens: THRESHOLD + 1, contextWindow: CONTEXT_WINDOW, percent: 82.4 }),
-    } as unknown as ExtensionContext
+    })
 
     const baseStream: CliproxyCodexStreamSimple = () => ({}) as ReturnType<CliproxyCodexStreamSimple>
     const wrapped = controller.wrapStreamSimple(baseStream)
 
-    await handlers.get('session_start')?.({}, ctx)
+    await emit('session_start', {}, ctx)
 
     expect(controller.getCompactionSettings()).toEqual({
       enabled: true,
@@ -401,7 +396,7 @@ describe('proactive compaction controller', () => {
     fail = true
 
     await expect(
-      handlers.get('turn_end')?.({
+      emit('turn_end', {
         message: assistantMessage(THRESHOLD + 1),
         toolResults: [{}],
       }, ctx),
@@ -420,11 +415,11 @@ describe('proactive compaction controller', () => {
       throw new Error('settings unavailable')
     })
 
-    const { ctx, handlers, model, wrapped, baseResult } = setup()
+    const { ctx, emit, model, wrapped, baseResult } = setup()
 
-    await handlers.get('session_start')?.({}, ctx)
+    await emit('session_start', {}, ctx)
 
-    await handlers.get('turn_end')?.({
+    await emit('turn_end', {
       message: assistantMessage(THRESHOLD + 1),
       toolResults: [{}],
     }, ctx)
@@ -433,15 +428,13 @@ describe('proactive compaction controller', () => {
   })
 
   it('does not schedule compaction when settings manager creation promise rejects', async () => {
-    vi.spyOn(SettingsManager, 'create').mockReturnValue(
-      Promise.reject(new Error('rejected')) as unknown as SettingsManager,
-    )
+    mockSettingsManager(Promise.reject(new Error('rejected')))
 
-    const { ctx, handlers, model, wrapped, baseResult } = setup()
+    const { ctx, emit, model, wrapped, baseResult } = setup()
 
-    await handlers.get('session_start')?.({}, ctx)
+    await emit('session_start', {}, ctx)
 
-    await handlers.get('turn_end')?.({
+    await emit('turn_end', {
       message: assistantMessage(THRESHOLD + 1),
       toolResults: [{}],
     }, ctx)
@@ -460,13 +453,13 @@ describe('proactive compaction controller', () => {
       },
     }
 
-    vi.spyOn(SettingsManager, 'create').mockReturnValue(manager as unknown as SettingsManager)
+    mockSettingsManager(manager)
 
-    const { ctx, handlers, model, wrapped } = setup()
+    const { ctx, emit, model, wrapped } = setup()
 
-    await handlers.get('session_start')?.({}, ctx)
+    await emit('session_start', {}, ctx)
 
-    await handlers.get('turn_end')?.({
+    await emit('turn_end', {
       message: assistantMessage(THRESHOLD + 1),
       toolResults: [{}],
     }, ctx)
@@ -488,13 +481,13 @@ describe('proactive compaction controller', () => {
       },
     }
 
-    vi.spyOn(SettingsManager, 'create').mockReturnValue(manager as unknown as SettingsManager)
+    mockSettingsManager(manager)
 
-    const { ctx, handlers, model, wrapped, baseResult } = setup()
+    const { ctx, emit, model, wrapped, baseResult } = setup()
 
-    await handlers.get('session_start')?.({}, ctx)
+    await emit('session_start', {}, ctx)
 
-    await handlers.get('turn_end')?.({
+    await emit('turn_end', {
       message: assistantMessage(THRESHOLD + 1),
       toolResults: [{}],
     }, ctx)
@@ -513,11 +506,11 @@ describe('proactive compaction controller', () => {
       },
     }
 
-    vi.spyOn(SettingsManager, 'create').mockReturnValue(manager as unknown as SettingsManager)
+    mockSettingsManager(manager)
 
-    const { ctx, handlers, controller } = setup()
+    const { ctx, emit, controller } = setup()
 
-    await handlers.get('session_start')?.({}, ctx)
+    await emit('session_start', {}, ctx)
 
     expect(controller.getCompactionSettings()).toEqual({
       enabled: true,

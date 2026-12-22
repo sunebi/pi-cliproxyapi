@@ -1,4 +1,4 @@
-import type { ExtensionAPI, ExtensionCommandContext } from '@earendil-works/pi-coding-agent'
+import type { ExtensionCommandContext } from '@earendil-works/pi-coding-agent'
 
 import type { UsageDocument } from './bridge.ts'
 import type { UsageOverlayOptions } from './overlay.ts'
@@ -13,6 +13,7 @@ import { visibleWidth } from '@earendil-works/pi-tui'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { CONFIG_FILE_NAME } from '../config.ts'
+import { fake, fakePi } from '../fixtures.ts'
 import { NOW, plainTheme, quotaWindow, usageAccount, usageDocument } from './fixtures.ts'
 import { createUsageOverlay, registerUsageCommand } from './overlay.ts'
 
@@ -260,23 +261,23 @@ describe('registerUsageCommand', () => {
     if (config)
       writeFileSync(join(agentDir, CONFIG_FILE_NAME), JSON.stringify(config))
 
-    const registerCommand = vi.fn()
+    const { pi, commands } = fakePi()
 
-    registerUsageCommand({ registerCommand } as unknown as ExtensionAPI, agentDir, 'cliproxyapi')
+    registerUsageCommand(pi, agentDir, 'cliproxyapi')
 
     const ui = {
       notify: vi.fn(),
       custom: vi.fn(),
     }
 
-    const ctx = {
+    const ctx = fake<ExtensionCommandContext>({
       hasUI: true,
       mode: 'tui',
       model: { id: 'claude-opus-5-5' },
       ui,
-    } as unknown as ExtensionCommandContext
+    })
 
-    const run = (args = ''): Promise<void> => registerCommand.mock.calls[0]![1].handler(args, ctx)
+    const run = (args = ''): Promise<void> => commands.get('cliproxyapi')!.handler(args, ctx)
 
     return { run, ui, ctx }
   }

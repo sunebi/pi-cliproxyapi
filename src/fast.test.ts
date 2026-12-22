@@ -1,5 +1,5 @@
 import type { Api, Model } from '@earendil-works/pi-ai'
-import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from '@earendil-works/pi-coding-agent'
+import type { ExtensionCommandContext, ExtensionContext } from '@earendil-works/pi-coding-agent'
 
 import type { FastPreference } from './fast.ts'
 
@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { loadConfigFile, resolveFastDefault, saveConfigFile } from './config.ts'
 import { FastModeController, registerFastCommands } from './fast.ts'
+import { fake, fakePi } from './fixtures.ts'
 
 function createCommandHarness(
   fastMode: FastModeController,
@@ -18,15 +19,9 @@ function createCommandHarness(
   agentDir: string,
   onModeChange?: (ctx: ExtensionContext) => Promise<void>,
 ) {
-  const commands = new Map<string, Parameters<ExtensionAPI['registerCommand']>[1]>()
   const onStatusChange = vi.fn()
   const notify = vi.fn()
-
-  const pi = {
-    registerCommand: vi.fn((name: string, options: Parameters<ExtensionAPI['registerCommand']>[1]) => {
-      commands.set(name, options)
-    }),
-  } as unknown as ExtensionAPI
+  const { pi, commands } = fakePi()
 
   registerFastCommands({
     pi,
@@ -37,10 +32,10 @@ function createCommandHarness(
     onModeChange,
   })
 
-  const ctx = {
+  const ctx = fake<ExtensionCommandContext>({
     model: currentModel,
     ui: { notify },
-  } as unknown as ExtensionCommandContext
+  })
 
   return {
     command: (name = 'fast') => {
