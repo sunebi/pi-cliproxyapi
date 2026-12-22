@@ -29,11 +29,6 @@ interface FooterSessionLike {
   }
 }
 
-interface FooterComponentLike {
-  session?: FooterSessionLike
-  autoCompactEnabled?: boolean
-}
-
 interface FooterPatchState {
   controllers: Set<FastFooterController>
   originalRender: FooterComponent['render']
@@ -93,8 +88,9 @@ function installFooterPatch(controller: FastFooterController): void {
       controllers: new Set(),
       originalRender,
       patchedRender(this: FooterComponent, width: number): string[] {
-        const footer = this as unknown as FooterComponentLike
-        const session = footer.session
+        // pi keeps the session and the auto-compaction flag of its footer private.
+        const session: FooterSessionLike | undefined = Reflect.get(this, 'session')
+        const autoCompactEnabled: boolean | undefined = Reflect.get(this, 'autoCompactEnabled')
         const model = session?.state.model
         let activeController: FastFooterController | undefined
 
@@ -128,7 +124,7 @@ function installFooterPatch(controller: FastFooterController): void {
 
         model.contextWindow = activeController.getDisplayContextWindow(
           originalContextWindow,
-          footer.autoCompactEnabled ?? false,
+          autoCompactEnabled ?? false,
         )
 
         try {

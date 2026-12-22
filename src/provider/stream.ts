@@ -23,7 +23,7 @@ interface CompatCoordinator {
 }
 
 function getCompatCoordinator(): CompatCoordinator {
-  const globalState = globalThis as unknown as { [COMPAT_COORDINATOR_KEY]?: CompatCoordinator }
+  const globalState: typeof globalThis & { [COMPAT_COORDINATOR_KEY]?: CompatCoordinator } = globalThis
 
   globalState[COMPAT_COORDINATOR_KEY] ??= { stack: [] }
 

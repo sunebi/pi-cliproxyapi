@@ -21,7 +21,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-import { logWarn } from '../utils.ts'
+import { asRecord, logWarn } from '../utils.ts'
 import { resolveOriginalCodexModulePath } from './module-path.ts'
 import {
   CLIPROXYAPI_CODEX_API,
@@ -120,7 +120,7 @@ export async function loadCliproxyCodexStreams(
   const adaptContext = (context: Context): Context => adaptContextForModule(context, supportsTranscript)
 
   const adaptModel = (model: Model<Api>): Model<Api> => {
-    const compat = model.compat as unknown as { supportsMidConvoEffort?: boolean } | undefined
+    const compat = asRecord(model.compat)
 
     if (supportsConfigurationUpdate || compat?.supportsMidConvoEffort !== true) {
       return model
