@@ -1,30 +1,95 @@
-import type {
-  AccountRow,
-  AccountState,
-  ProviderGroup,
-  QuotaWindow,
-  UsageAccount,
-  UsageDocument,
-  UsageTheme,
-} from './types.ts'
+import type { Theme, ThemeColor } from '@earendil-works/pi-coding-agent'
+
+import type { QuotaWindow, UsageAccount, UsageDocument } from './bridge.ts'
 
 import { visibleWidth } from '@earendil-works/pi-tui'
 
 import {
-  CRITICAL_QUOTA,
-  LOW_QUOTA,
+  clip,
+  formatAgo,
+  formatDuration,
+  formatMultiplier,
   PACE_CRITICAL,
   PACE_WARNING,
-  STATE_ICONS,
-  STATE_ORDER,
-  STATE_SUMMARIES,
-  TABLE_LAYOUT,
-} from './constants.ts'
-import { clip, formatAgo, formatDuration, formatMultiplier, padEnd, padStart, plural } from './format.ts'
+  padEnd,
+  padStart,
+  plural,
+} from './format.ts'
+
+/** Remaining quota below which a window turns yellow, and red. */
+const LOW_QUOTA = 0.4
+const CRITICAL_QUOTA = 0.15
+
+/** Order of accounts within a provider, usable first. */
+const STATE_ORDER: AccountState[] = [
+  'ready',
+  'out',
+  'unavailable',
+  'unknown',
+  'nodata',
+  'disabled',
+]
+
+const STATE_ICONS: Record<AccountState, [icon: string, color: ThemeColor]> = {
+  ready: ['●', 'success'],
+  out: ['●', 'error'],
+  unavailable: ['▲', 'warning'],
+  unknown: ['?', 'warning'],
+  nodata: ['·', 'dim'],
+  disabled: ['○', 'dim'],
+}
+
+/** How the provider line counts accounts. Accounts without quota data are not counted. */
+const STATE_SUMMARIES: Array<[state: AccountState, label: string, color: ThemeColor]> = [
+  ['ready', 'ready', 'muted'],
+  ['out', 'out of quota', 'error'],
+  ['unavailable', 'unavailable', 'warning'],
+  ['unknown', 'with unknown quota', 'warning'],
+  ['disabled', 'disabled', 'muted'],
+]
+
+/** Table widths in terminal cells. */
+const TABLE_LAYOUT = {
+  /** Two spaces, the state icon and a space before each account. */
+  indent: 4,
+  gap: '   ',
+  label: { min: 7, max: 26 },
+  bar: { min: 3, max: 16 },
+  /** A space, `100%` and a space after each bar. */
+  percent: 6,
+  reset: 5,
+  resetWithPace: 11,
+  /** The last used column is dropped first when bars get narrower than this. */
+  minBarWithLastUsed: 6,
+}
 
 const PERIOD_LABEL = /^(\d+[hdw])\s+(?:session|weekly|window)$/i
 const PERIOD_PREFIX = /^\d+[hdw]\s+/
 const LAST_USED = 'last used'
+
+type AccountState = 'ready' | 'out' | 'unavailable' | 'unknown' | 'nodata' | 'disabled'
+
+export interface AccountRow {
+  label: string
+  state: AccountState
+  lastUsedAt?: number
+  error?: string
+  /** Windows by column: `5h`, `7d`, or a model such as `Fable`. */
+  windows: Map<string, QuotaWindow>
+  /** When the last empty window resets. */
+  backAt?: number
+}
+
+export interface ProviderGroup {
+  name: string
+  /** Sorted by state, usable accounts first. */
+  accounts: AccountRow[]
+  /** Window columns in first-seen order. */
+  columns: string[]
+}
+
+/** The part of pi's theme the overlay uses, so tests can pass a plain one. */
+export type UsageTheme = Pick<Theme, 'fg' | 'bold'>
 
 interface TableLayout {
   width: number

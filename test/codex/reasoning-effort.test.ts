@@ -2,11 +2,11 @@ import { readFileSync } from 'node:fs'
 
 import { describe, expect, it } from 'vitest'
 
-import { MID_CONVO_BASELINE_EFFORT } from '../../src/codex/constants.ts'
 import { resolveOriginalCodexModulePath } from '../../src/codex/module-path.ts'
 import { patchCodexSource } from '../../src/codex/patch.ts'
 import {
   hasNativeMidConvoEffort,
+  MID_CONVO_BASELINE_EFFORT,
   reshapeConfigurationUpdates,
   resolveConfigurationUpdateEffort,
   sharedSupportsConfigurationUpdate,

@@ -1,7 +1,7 @@
 import type { Api, Model, SimpleStreamOptions } from '@earendil-works/pi-ai'
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent'
 
-import type { CliproxyCodexStreamSimple } from '../src/codex/types.ts'
+import type { CliproxyCodexStreamSimple } from '../src/codex/load.ts'
 
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -11,14 +11,14 @@ import { FooterComponent } from '@earendil-works/pi-coding-agent'
 
 import { describe, expect, it, vi } from 'vitest'
 
-import { loadCliproxyCodexStreams } from '../src/codex/load.ts'
-import { resolveCodexModuleFromNodeEntry } from '../src/codex/module-path.ts'
-import { patchCodexSource } from '../src/codex/patch.ts'
 import {
   applyServiceTierPayloadHook,
+  loadCliproxyCodexStreams,
   withServiceTier,
   wrapStreamForServiceTier,
-} from '../src/codex/service-tier.ts'
+} from '../src/codex/load.ts'
+import { resolveCodexModuleFromNodeEntry } from '../src/codex/module-path.ts'
+import { patchCodexSource } from '../src/codex/patch.ts'
 import { FastFooterController, formatFastModelStatus } from '../src/fast-footer.ts'
 import { FastModeController } from '../src/fast.ts'
 import { loadMappedModels } from '../src/models/load.ts'

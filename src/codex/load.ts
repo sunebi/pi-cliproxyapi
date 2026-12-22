@@ -13,30 +13,51 @@
  * upstream protocol fixes without vendoring 1200+ lines.
  */
 
-import type { Api, Context, Model, SimpleStreamOptions } from '@earendil-works/pi-ai'
+import type { Api, AssistantMessageEventStream, Context, Model, SimpleStreamOptions } from '@earendil-works/pi-ai'
 
-import type {
-  CliproxyCodexStreamOptions,
-  CliproxyCodexStreams,
-  CliproxyCodexStreamSimple,
-  CloseCodexWebSocketSessions,
-} from './types.ts'
+import type { FastServiceTier } from '../fast.ts'
 
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-import { logWarn } from '../log.ts'
-import { CLIPROXYAPI_CODEX_API } from './constants.ts'
+import { logWarn } from '../utils.ts'
 import { resolveOriginalCodexModulePath } from './module-path.ts'
-import { computePatchedModuleCachePath, patchCodexSource, writePatchedModuleCache } from './patch.ts'
+import {
+  CLIPROXYAPI_CODEX_API,
+  computePatchedModuleCachePath,
+  patchCodexSource,
+  writePatchedModuleCache,
+} from './patch.ts'
 import {
   hasNativeMidConvoEffort,
   reshapeConfigurationUpdates,
   sharedSupportsConfigurationUpdate,
 } from './reasoning-effort.ts'
-import { wrapStreamForServiceTier } from './service-tier.ts'
 import { adaptContextForModule, moveGptInstructionsToInput, supportsTranscriptSource } from './transcript.ts'
+
+export type CliproxyCodexStreamSimple = (
+  model: Model<Api>,
+  context: Context,
+  options?: SimpleStreamOptions,
+) => AssistantMessageEventStream
+
+export type CloseCodexWebSocketSessions = (sessionId?: string) => void
+
+export interface CliproxyCodexStreams {
+  streamSimple: CliproxyCodexStreamSimple
+  stream: CliproxyCodexStreamSimple
+  rawStreamSimple: CliproxyCodexStreamSimple
+  rawStream: CliproxyCodexStreamSimple
+  api: typeof CLIPROXYAPI_CODEX_API
+  closeOpenAICodexWebSocketSessions: CloseCodexWebSocketSessions
+}
+
+export interface CliproxyCodexStreamOptions {
+  resolveServiceTier?: (model: Model<Api>) => FastServiceTier | undefined
+}
+
+export type PayloadHook = NonNullable<SimpleStreamOptions['onPayload']>
 
 export async function loadCliproxyCodexStreams(
   providerIds: string[] = ['cliproxyapi'],
@@ -162,5 +183,48 @@ export async function loadCliproxyCodexStreams(
     rawStreamSimple: adaptedStreamSimple,
     rawStream: adaptedStream,
     closeOpenAICodexWebSocketSessions,
+  }
+}
+
+export function withServiceTier(payload: unknown, tier: FastServiceTier): unknown {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return payload
+  }
+  return {
+    ...(payload as Record<string, unknown>),
+    service_tier: tier,
+  }
+}
+
+/** Apply the tier before pi's shared payload hooks so later extensions retain final control. */
+export async function applyServiceTierPayloadHook(
+  payload: unknown,
+  model: Model<Api>,
+  tier: FastServiceTier,
+  onPayload?: PayloadHook,
+): Promise<unknown> {
+  const tierPayload = withServiceTier(payload, tier)
+  const nextPayload = await onPayload?.(tierPayload, model)
+
+  return nextPayload === undefined
+    ? tierPayload
+    : nextPayload
+}
+
+export function wrapStreamForServiceTier(
+  stream: CliproxyCodexStreamSimple,
+  resolveServiceTier?: (model: Model<Api>, options?: SimpleStreamOptions) => FastServiceTier | undefined,
+): CliproxyCodexStreamSimple {
+  return (model, context, streamOptions) => {
+    const tier = resolveServiceTier?.(model, streamOptions)
+
+    if (!tier)
+      return stream(model, context, streamOptions)
+
+    return stream(model, context, {
+      ...streamOptions,
+      onPayload: (payload, payloadModel) =>
+        applyServiceTierPayloadHook(payload, payloadModel, tier, streamOptions?.onPayload),
+    })
   }
 }

@@ -1,17 +1,19 @@
-import type { CodexClientModel } from '../../src/models/types.ts'
+import type { CodexClientModel } from '../../src/models/catalog.ts'
 
 import { describe, expect, it } from 'vitest'
 
 import {
   buildInputModalities,
   buildThinkingLevelMap,
+  DEFAULT_CONTEXT_WINDOW,
+  DEFAULT_MAX_TOKENS,
   extractReasoningEfforts,
   supportsFastServiceTier,
   supportsOpenAIGrammarTools,
   supportsReasoningEffortUpdates,
   toPiModel,
 } from '../../src/models/catalog.ts'
-import { DEFAULT_CONTEXT_WINDOW, DEFAULT_MAX_TOKENS, ZERO_COST } from '../../src/models/constants.ts'
+import { ZERO_COST } from '../../src/models/pricing.ts'
 
 describe('model mapping helpers', () => {
   it('extracts unique reasoning efforts from objects and strings', () => {

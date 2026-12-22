@@ -1,6 +1,13 @@
 import type { Context } from '@earendil-works/pi-ai'
 
-import type { TranscriptMessage } from './types.ts'
+interface TranscriptMessage {
+  role?: string
+  content?: unknown
+  sections?: Record<string, string | null | undefined>
+  toolsAdded?: unknown[]
+  toolsRemoved?: Array<{ name: string }>
+  [key: string]: unknown
+}
 
 function isGptModelId(id: unknown): boolean {
   return typeof id === 'string' && id.trim().toLowerCase().startsWith('gpt-')

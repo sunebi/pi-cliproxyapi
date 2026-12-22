@@ -1,14 +1,19 @@
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
+import type { OverlayOptions } from '@earendil-works/pi-tui'
 
-import type { UsageDocument, UsageTheme } from './types.ts'
+import type { UsageDocument } from './bridge.ts'
+import type { UsageTheme } from './table.ts'
 
 import { matchesKey, truncateToWidth, visibleWidth } from '@earendil-works/pi-tui'
 
 import { resolveConnection, resolveEndpoints } from '../config.ts'
 import { describeFailure, fetchUsage } from './bridge.ts'
-import { BODY_HEIGHT_SHARE, OVERLAY_OPTIONS } from './constants.ts'
 import { formatTime } from './format.ts'
 import { groupByProvider, renderTable } from './table.ts'
+
+const OVERLAY_OPTIONS: OverlayOptions = { width: 124, maxHeight: '94%', margin: 1 }
+/** Share of the terminal height for the overlay body, borders aside. */
+const BODY_HEIGHT_SHARE = 0.9
 
 export interface UsageOverlayOptions {
   tui: { requestRender: () => void, terminal: { rows: number } }
@@ -20,7 +25,7 @@ export interface UsageOverlayOptions {
   firstProvider?: string
 }
 
-export interface UsageOverlay {
+interface UsageOverlay {
   render: (width: number) => string[]
   handleInput: (data: string) => void
   invalidate: () => void

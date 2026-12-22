@@ -1,12 +1,79 @@
-import type {
-  CodexClientModel,
-  ModelsDevCostCatalog,
-  PiProviderModel,
-  PiProviderModelCompat,
-  ThinkingLevelMap,
-} from './types.ts'
-import { DEFAULT_CONTEXT_WINDOW, DEFAULT_MAX_TOKENS, PI_THINKING_LEVELS, ZERO_COST } from './constants.ts'
-import { matchModelCost } from './pricing.ts'
+import type { ModelsDevCostCatalog, PiProviderCost } from './pricing.ts'
+import { matchModelCost, ZERO_COST } from './pricing.ts'
+
+export const DEFAULT_MAX_TOKENS = 16384
+export const DEFAULT_CONTEXT_WINDOW = 128000
+
+const PI_THINKING_LEVELS = [
+  'off',
+  'minimal',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+  'ultra',
+] as const
+
+/** Local shape matching pi ThinkingLevelMap; avoid hard runtime peer imports here. */
+type ThinkingLevelMap = Partial<
+  Record<'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra', string | null>
+>
+
+/** Local subset of pi OpenAIResponsesCompat; only the flags this plugin emits. */
+interface PiProviderModelCompat {
+  supportsMidConvoEffort?: boolean
+  supportsOpenAIGrammarTools?: boolean
+}
+
+interface CodexReasoningLevel {
+  effort?: string
+  description?: string
+}
+
+interface CodexServiceTier {
+  id?: string
+  name?: string
+  description?: string
+}
+
+export interface CodexClientModel {
+  slug?: string
+  id?: string
+  display_name?: string
+  name?: string
+  description?: string
+  context_window?: number
+  max_context_window?: number
+  max_tokens?: number
+  max_output_tokens?: number
+  max_completion_tokens?: number
+  input_modalities?: string[]
+  supported_reasoning_levels?: CodexReasoningLevel[] | string[]
+  supports_reasoning_effort_updates?: boolean
+  supports_decisions?: boolean
+  apply_patch_tool_type?: string | null
+  default_service_tier?: string | null
+  service_tiers?: Array<CodexServiceTier | string>
+  additional_speed_tiers?: string[]
+  visibility?: string
+}
+
+export interface PiProviderModel {
+  id: string
+  name: string
+  reasoning: boolean
+  input: Array<'text' | 'image'>
+  cost: PiProviderCost
+  contextWindow: number
+  maxTokens: number
+  thinkingLevelMap?: ThinkingLevelMap
+  compat?: PiProviderModelCompat
+  decisions?: true
+  stale?: boolean
+  lastSeenAt?: number
+  staleSince?: number
+}
 
 export function extractReasoningEfforts(model: CodexClientModel): string[] {
   const efforts = new Set<string>()

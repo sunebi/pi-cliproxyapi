@@ -6,9 +6,14 @@ import { join } from 'node:path'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { registerPauseCommands } from '../src/commands/pause.ts'
 import { loadConfigFile, resolvePauseDefault, saveConfigFile } from '../src/config.ts'
-import { PAUSE_POLL_INTERVAL_MS, PauseController, pauseController, waitForPauseToEnd } from '../src/pause.ts'
+import {
+  PAUSE_POLL_INTERVAL_MS,
+  PauseController,
+  pauseController,
+  registerPauseCommands,
+  waitForPauseToEnd,
+} from '../src/pause.ts'
 import tpsExtension from '../src/tps.ts'
 
 const tempDirs: string[] = []

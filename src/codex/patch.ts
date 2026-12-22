@@ -1,5 +1,3 @@
-import type { PatchCodexSourceOptions } from './types.ts'
-
 import { createHash } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { createRequire, isBuiltin } from 'node:module'
@@ -7,8 +5,16 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-import { CLIPROXYAPI_CODEX_API, IMPORT_FROM_SPECIFIER } from './constants.ts'
 import { hasNativeMidConvoEffort, patchMidConvoEffort } from './reasoning-effort.ts'
+
+export const CLIPROXYAPI_CODEX_API = 'cliproxyapi-codex-responses' as const
+
+const IMPORT_FROM_SPECIFIER = /from\s+(["'])([^"']+)\1/g
+
+interface PatchCodexSourceOptions {
+  /** Whether the shared converter honors configurationUpdateEffort (pi >=1.3.0). */
+  supportsConfigurationUpdate?: boolean
+}
 
 const EXTRACT_ACCOUNT_ID_PATCH = `function extractAccountId(token) {
     // CLIProxyAPI accepts plain API keys as well as ChatGPT JWTs.

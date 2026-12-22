@@ -1,25 +1,131 @@
-import type {
-  ModelsDevCacheFile,
-  ModelsDevCostCatalog,
-  ModelsDevCostEntry,
-  ModelsDevCostPayload,
-  ModelsDevModelPayload,
-  PiProviderCost,
-  PiProviderCostTier,
-} from './types.ts'
-
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { asRecord, finiteNumber } from '../utils.ts'
-import {
-  MODEL_NAMESPACE_PREFIX,
-  MODEL_PRICE_ALIASES,
-  MODEL_PROVIDER_PREFERENCES,
-  MODELS_DEV_CACHE_TTL_MS,
-  ZERO_COST,
-} from './constants.ts'
+
+const MODELS_DEV_CACHE_TTL_MS = 24 * 60 * 60 * 1000
+
+export const ZERO_COST = {
+  input: 0,
+  output: 0,
+  cacheRead: 0,
+  cacheWrite: 0,
+} as const
+
+const MODEL_NAMESPACE_PREFIX
+  = /^(openai|anthropic|google(?:-vertex)?|xai|deepseek|mistral|cohere|zhipuai|moonshotai|minimax|meta)[/:.]/i
+
+const MODEL_PROVIDER_PREFERENCES: Array<{ pattern: RegExp, providers: string[] }> = [
+  {
+    pattern: /^(?:gpt-|o[134](?:-|$)|chatgpt-|codex-)/,
+    providers: ['openai', 'openai-codex', 'opencode'],
+  },
+  {
+    pattern: /^claude-/,
+    providers: ['anthropic'],
+  },
+  {
+    pattern: /^(?:gemini-|gemma-)/,
+    providers: ['google', 'google-vertex'],
+  },
+  {
+    pattern: /^grok-/,
+    providers: ['xai'],
+  },
+  {
+    pattern: /^deepseek-/,
+    providers: ['deepseek'],
+  },
+  {
+    pattern: /^mistral-/,
+    providers: ['mistral'],
+  },
+  {
+    pattern: /^command-/,
+    providers: ['cohere'],
+  },
+  {
+    pattern: /^glm-/,
+    providers: ['zhipuai'],
+  },
+  {
+    pattern: /^(?:kimi-|moonshot-)/,
+    providers: ['moonshotai'],
+  },
+  {
+    pattern: /^minimax-/,
+    providers: ['minimax'],
+  },
+  {
+    pattern: /^llama-/,
+    providers: ['meta'],
+  },
+]
+
+/** Explicit aliases for proxy-specific model ids whose billable base model is known. */
+const MODEL_PRICE_ALIASES: Record<string, string[]> = {
+  'gemini-pro-agent': ['gemini-3.1-pro-preview'],
+  'gemini-3.1-pro-low': ['gemini-3.1-pro-preview'],
+  'gemini-3.6-flash-high': ['gemini-3.6-flash'],
+  'gemini-3-flash-agent': ['gemini-3.5-flash'],
+  'grok-composer-2.5-fast': ['grok-4.3'],
+  'grok-3-mini': ['xai/grok-3-mini'],
+}
+
+interface PiProviderCostTier {
+  input: number
+  output: number
+  cacheRead: number
+  cacheWrite: number
+  /** Apply this rate when total input-side usage is above this threshold. */
+  inputTokensAbove: number
+}
+
+export interface PiProviderCost {
+  input: number
+  output: number
+  cacheRead: number
+  cacheWrite: number
+  tiers?: PiProviderCostTier[]
+}
+
+interface ModelsDevCostPayload {
+  input?: unknown
+  output?: unknown
+  cache_read?: unknown
+  cache_write?: unknown
+  tiers?: unknown
+  context_over_200k?: unknown
+}
+
+interface ModelsDevModePayload {
+  cost?: ModelsDevCostPayload
+}
+
+interface ModelsDevModelPayload {
+  cost?: ModelsDevCostPayload
+  experimental?: {
+    modes?: Record<string, ModelsDevModePayload | undefined>
+  }
+}
+
+interface ModelsDevCostEntry {
+  providerId: string
+  modelId: string
+  standard: PiProviderCost
+  fast?: PiProviderCost
+}
+
+export interface ModelsDevCostCatalog {
+  exact: Map<string, ModelsDevCostEntry[]>
+  normalized: Map<string, ModelsDevCostEntry[]>
+}
+
+interface ModelsDevCacheFile {
+  timestamp: number
+  providers: Record<string, unknown>
+}
 
 function readCostRate(
   source: Record<string, unknown>,

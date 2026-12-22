@@ -1,16 +1,17 @@
 import type { Api, Model, OAuthCredentials, OAuthLoginCallbacks } from '@earendil-works/pi-ai'
 import type { ExtensionAPI, ProviderModelConfig } from '@earendil-works/pi-coding-agent'
 
-import type { CliproxyCodexStreamSimple } from '../codex/types.ts'
+import type { CliproxyCodexStreamSimple } from '../codex/load.ts'
 import type { FastModeController } from '../fast.ts'
-import type { MappedModels, PiProviderModel } from '../models/types.ts'
-import type { RefreshResult } from './types.ts'
+import type { PiProviderModel } from '../models/catalog.ts'
+import type { MappedModels } from '../models/load.ts'
+import type { ModelRefreshCoordinator, RefreshResult } from './model-sync.ts'
 
 import process from 'node:process'
 
 import { builtinProviders } from '@earendil-works/pi-ai/providers/all'
 
-import { CLIPROXYAPI_CODEX_API } from '../codex/constants.ts'
+import { CLIPROXYAPI_CODEX_API } from '../codex/patch.ts'
 import {
   CONFIG_FILE_NAME,
   CREDENTIAL_TTL_MS,
@@ -22,18 +23,12 @@ import {
   resolveEndpoints,
   saveConfigFile,
 } from '../config.ts'
-import { logInfo, logWarn } from '../log.ts'
 import { resolveMappedModels } from '../models/load.ts'
-import { errorMessage, firstNonEmpty } from '../utils.ts'
-import { ModelRefreshCoordinator } from './refresh-coordinator.ts'
+import { errorMessage, firstNonEmpty, logInfo, logWarn } from '../utils.ts'
 
 class ConfigPersistenceError extends Error {
   constructor(cause: unknown) {
-    const message = cause instanceof Error
-      ? cause.message
-      : String(cause)
-
-    super(`Failed to save ${CONFIG_FILE_NAME}: ${message}`, { cause })
+    super(`Failed to save ${CONFIG_FILE_NAME}: ${errorMessage(cause)}`, { cause })
     this.name = 'ConfigPersistenceError'
   }
 }
@@ -317,7 +312,7 @@ export function registerProvider(
     agentDir: string
     streamSimple: CliproxyCodexStreamSimple
     fastMode: FastModeController
-    refreshCoordinator?: ModelRefreshCoordinator
+    refreshCoordinator: ModelRefreshCoordinator
     onRefreshOutcome?: (loaded: MappedModels) => void
   },
 ): void {
@@ -331,10 +326,9 @@ export function registerProvider(
     agentDir,
     streamSimple,
     fastMode,
+    refreshCoordinator,
     onRefreshOutcome,
   } = options
-
-  const refreshCoordinator = options.refreshCoordinator ?? new ModelRefreshCoordinator()
 
   const endpoints = resolveEndpoints(baseUrlInput)
 

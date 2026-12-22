@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { isUnauthorizedModelsError, ModelsHttpError } from '../../src/models/fetch.ts'
+import { isUnauthorizedModelsError, ModelsHttpError } from '../../src/models/load.ts'
 
 describe('modelsHttpError', () => {
   it('detects unauthorized status', () => {

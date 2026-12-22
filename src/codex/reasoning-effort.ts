@@ -1,5 +1,26 @@
-import type { MidConvoModelLike, WireInputItemLike } from './types.ts'
-import { ASSISTANT_ITEM_TYPES, MID_CONVO_BASELINE_EFFORT } from './constants.ts'
+/** Request-level reasoning.effort pinned while configuration_update items carry the level. */
+export const MID_CONVO_BASELINE_EFFORT = 'medium'
+
+const ASSISTANT_ITEM_TYPES = new Set([
+  'reasoning',
+  'message',
+  'function_call',
+  'custom_tool_call',
+  'tool_search_call',
+  'web_search_call',
+  'programmatic_tool_calling',
+])
+
+interface MidConvoModelLike {
+  compat?: { supportsMidConvoEffort?: boolean }
+  thinkingLevelMap?: Record<string, string | null | undefined>
+}
+
+interface WireInputItemLike {
+  type?: string
+  role?: string
+  reasoning?: { effort?: unknown }
+}
 
 /**
  * Resolve the effort to carry in configuration_update items, or undefined to

@@ -1,4 +1,5 @@
-import type { QuotaWindow, UsageAccount, UsageDocument, UsageTheme } from '../../src/usage/types.ts'
+import type { QuotaWindow, UsageAccount, UsageDocument } from '../../src/usage/bridge.ts'
+import type { UsageTheme } from '../../src/usage/table.ts'
 
 export const NOW = Date.parse('2026-12-21T12:00:00Z')
 export const HOUR = 3_600_000

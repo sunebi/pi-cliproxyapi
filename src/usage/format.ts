@@ -1,6 +1,11 @@
 import { truncateToWidth, visibleWidth } from '@earendil-works/pi-tui'
 
-import { MINUTE_MS, MINUTES_PER_DAY, PACE_CRITICAL } from './constants.ts'
+const MINUTE_MS = 60_000
+const MINUTES_PER_DAY = 24 * 60
+
+/** Pace above which a window runs out before it resets, and from which it turns red. */
+export const PACE_WARNING = 1
+export const PACE_CRITICAL = 1.5
 
 const TIME_FORMAT = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' })
 

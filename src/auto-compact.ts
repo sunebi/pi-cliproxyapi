@@ -1,13 +1,12 @@
 import type { Api, AssistantMessage, Model } from '@earendil-works/pi-ai'
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
 
-import type { CliproxyCodexStreamSimple, CloseCodexWebSocketSessions } from './codex/types.ts'
+import type { CliproxyCodexStreamSimple, CloseCodexWebSocketSessions } from './codex/load.ts'
 
 import { createAssistantMessageEventStream } from '@earendil-works/pi-ai'
 import { SettingsManager } from '@earendil-works/pi-coding-agent'
 
-import { logWarn } from './log.ts'
-import { errorMessage, resolveSessionId } from './utils.ts'
+import { errorMessage, logWarn, resolveSessionId } from './utils.ts'
 
 export const PROACTIVE_COMPACTION_ERROR_PREFIX = 'context_length_exceeded: proactive compaction threshold reached'
 
@@ -123,7 +122,7 @@ export function shouldScheduleProactiveCompaction(
   return contextTokens > contextWindow - settings.reserveTokens
 }
 
-export function createProactiveCompactionStream(model: Model<Api>, contextTokens: number, threshold: number) {
+function createProactiveCompactionStream(model: Model<Api>, contextTokens: number, threshold: number) {
   const stream = createAssistantMessageEventStream()
 
   const output: AssistantMessage = {

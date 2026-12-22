@@ -1,4 +1,5 @@
-import type { AccountRow, ProviderGroup, QuotaWindow, UsageAccount } from '../../src/usage/types.ts'
+import type { QuotaWindow, UsageAccount } from '../../src/usage/bridge.ts'
+import type { AccountRow, ProviderGroup } from '../../src/usage/table.ts'
 
 import { stripVTControlCharacters } from 'node:util'
 

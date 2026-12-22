@@ -71,7 +71,7 @@ export function formatFastModelStatus(
 }
 
 /** Colorize status labels in orange (distinct from yellow warning/fast). */
-export function formatOrangeLabel(theme: { getColorMode?: () => string } | undefined, text: string): string {
+function formatOrangeLabel(theme: { getColorMode?: () => string } | undefined, text: string): string {
   if (!theme)
     return text
 

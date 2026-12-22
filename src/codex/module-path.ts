@@ -1,5 +1,3 @@
-import type { ResolveOriginalCodexModulePathOptions } from './types.ts'
-
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
@@ -9,7 +7,36 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { getPackageDir } from '@earendil-works/pi-coding-agent'
 
-import { CODEX_DIST_SUBPATHS, CODEX_MODULE_FLAT_RELATIVE, CODEX_MODULE_RELATIVE } from './constants.ts'
+const CODEX_MODULE_RELATIVE = join(
+  'node_modules',
+  '@earendil-works',
+  'pi-ai',
+  'dist',
+  'api',
+  'openai-codex-responses.js',
+)
+
+const CODEX_MODULE_FLAT_RELATIVE = join(
+  'node_modules',
+  '@earendil-works',
+  'pi-ai',
+  'dist',
+  'openai-codex-responses.js',
+)
+
+const CODEX_DIST_SUBPATHS = [
+  join('dist', 'api', 'openai-codex-responses.js'),
+  join('dist', 'openai-codex-responses.js'),
+] as const
+
+interface ResolveOriginalCodexModulePathOptions {
+  /** Override `import.meta.resolve`. Throw to simulate a bundled host with no package graph. */
+  resolveSpecifier?: (specifier: string) => string
+  /** Override `process.argv[1]`. Pass a non-Node host path to skip createRequire success. */
+  nodeEntry?: string | undefined
+  /** Override `HOME` / `USERPROFILE` for well-known filesystem fallbacks. */
+  homeDirectory?: string | undefined
+}
 
 /**
  * Well-known filesystem locations for openai-codex-responses.js on bundled hosts.

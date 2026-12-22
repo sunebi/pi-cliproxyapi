@@ -25,9 +25,6 @@ import type { FastPreference } from './fast.ts'
 import { getAgentDir } from '@earendil-works/pi-coding-agent'
 
 import { ProactiveCompactionController } from './auto-compact.ts'
-import { registerFastCommands } from './commands/fast.ts'
-import { registerPauseCommands, registerPauseGuard } from './commands/pause.ts'
-import { registerRefreshCommand } from './commands/refresh.ts'
 import {
   CONFIG_FILE_NAME,
   resolveConnection,
@@ -36,16 +33,15 @@ import {
   resolvePauseDefault,
 } from './config.ts'
 import { FastFooterController } from './fast-footer.ts'
-import { FastModeController } from './fast.ts'
-import { logInfo, logWarn } from './log.ts'
-import { isUnauthorizedModelsError } from './models/fetch.ts'
-import { pauseController } from './pause.ts'
+import { FastModeController, registerFastCommands } from './fast.ts'
+import { isUnauthorizedModelsError } from './models/load.ts'
+import { pauseController, registerPauseCommands, registerPauseGuard } from './pause.ts'
 import { ModelSyncController } from './provider/model-sync.ts'
 import { resolveDefaultBaseUrl } from './provider/register.ts'
 import { loadProviderStream } from './provider/stream.ts'
 import { registerTransientNetworkErrorRetry } from './retry.ts'
 import { registerUsageCommand } from './usage/overlay.ts'
-import { errorMessage } from './utils.ts'
+import { errorMessage, logInfo, logWarn } from './utils.ts'
 
 /** A setting from the config file, or the fallback when the stored value is invalid. */
 function readSetting<T>(name: string, read: () => T, fallback: T): T {
@@ -98,14 +94,6 @@ export default async function (pi: ExtensionAPI): Promise<void> {
   fastFooter.register(pi)
   modelSync.register()
   registerTransientNetworkErrorRetry(pi, identity.providerId)
-
-  registerRefreshCommand({
-    pi,
-    agentDir,
-    providerId: identity.providerId,
-    providerName: identity.providerName,
-    onRefresh: connection => modelSync.refresh(connection, { forceRefresh: true, replaceCache: true }),
-  })
 
   registerUsageCommand(pi, agentDir, identity.providerId)
 

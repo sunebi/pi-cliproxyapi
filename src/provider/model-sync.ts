@@ -1,18 +1,123 @@
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent'
 
-import type { CliproxyCodexStreamSimple } from '../codex/types.ts'
+import type { CliproxyCodexStreamSimple } from '../codex/load.ts'
 import type { ResolvedConnection, ResolvedIdentity } from '../config.ts'
 import type { FastModeController } from '../fast.ts'
-import type { MappedModels, PiProviderModel } from '../models/types.ts'
-import type { RefreshResult } from './types.ts'
+import type { PiProviderModel } from '../models/catalog.ts'
+import type { MappedModels } from '../models/load.ts'
 import { isModelReferencedAsDefault, loadConfiguredDefaultSettings, resolveConnection } from '../config.ts'
 import { resolveMappedModels } from '../models/load.ts'
 import { errorMessage } from '../utils.ts'
-import { DEFAULT_AUTO_RECOVERY_DELAY_MS, STALE_CONTEXT_ERROR } from './constants.ts'
-import { ModelRefreshCoordinator } from './refresh-coordinator.ts'
 import { hasLoginCredential, registerProvider } from './register.ts'
 
-export interface ModelSyncOptions {
+export interface RefreshResult {
+  modelCount: number
+  modelsUrl: string
+  staleCount?: number
+}
+
+const DEFAULT_AUTO_RECOVERY_DELAY_MS = 60_000
+const MAX_AUTO_RECOVERY_DELAY_MS = 300_000
+
+/** pi throws this from the context of a session that was replaced or reloaded. */
+const STALE_CONTEXT_ERROR = 'is stale after session replacement or reload'
+
+interface RecoverySnapshot {
+  action: () => Promise<unknown>
+  attempt: number
+  delayMs: number
+}
+
+export class ModelRefreshCoordinator {
+  private generation = 0
+  private activeController: AbortController | undefined
+  private recoveryTimer: NodeJS.Timeout | undefined
+  private recoveryAttempt = 0
+  private activeRecovery: RecoverySnapshot | undefined
+  private stopped = false
+
+  begin(): { generation: number, signal: AbortSignal } {
+    this.clearRecoveryTimer()
+    this.activeController?.abort()
+    const controller = new AbortController()
+
+    this.activeController = controller
+    this.generation += 1
+
+    return { generation: this.generation, signal: controller.signal }
+  }
+
+  isCurrent(generation: number): boolean {
+    return !this.stopped && this.generation === generation
+  }
+
+  scheduleRecovery(
+    action: () => Promise<unknown>,
+    baseDelayMs = DEFAULT_AUTO_RECOVERY_DELAY_MS,
+    maxDelayMs = MAX_AUTO_RECOVERY_DELAY_MS,
+  ): void {
+    const delayMs = Math.min(baseDelayMs * 1.5 ** this.recoveryAttempt, maxDelayMs)
+
+    this.restoreRecovery({ action, attempt: this.recoveryAttempt + 1, delayMs })
+  }
+
+  snapshotRecovery(): RecoverySnapshot | undefined {
+    if (!this.stopped && this.activeRecovery) {
+      return { ...this.activeRecovery }
+    }
+    return undefined
+  }
+
+  restoreRecovery(snapshot: RecoverySnapshot): void {
+    if (this.stopped)
+      return
+
+    this.clearRecoveryTimer()
+    this.recoveryAttempt = snapshot.attempt
+    this.activeRecovery = snapshot
+
+    this.recoveryTimer = setTimeout(() => {
+      this.recoveryTimer = undefined
+
+      if (this.stopped)
+        return
+
+      void snapshot.action().catch((error) => {
+        const message = errorMessage(error)
+        if (message.includes(STALE_CONTEXT_ERROR)) {
+          this.clearRecovery()
+        }
+        // Suppressed: logging this into the TUI corrupts the display.
+        // The refresh path already reschedules the next attempt.
+      })
+    }, snapshot.delayMs)
+
+    this.recoveryTimer.unref?.()
+  }
+
+  private clearRecoveryTimer(): void {
+    if (this.recoveryTimer) {
+      clearTimeout(this.recoveryTimer)
+      this.recoveryTimer = undefined
+    }
+  }
+
+  clearRecovery(): void {
+    this.clearRecoveryTimer()
+    this.recoveryAttempt = 0
+    this.activeRecovery = undefined
+  }
+
+  stop(): void {
+    this.stopped = true
+    this.clearRecovery()
+    this.activeController?.abort()
+    this.activeController = undefined
+    this.generation += 1
+  }
+}
+
+interface ModelSyncOptions {
   pi: ExtensionAPI
   agentDir: string
   identity: ResolvedIdentity
@@ -35,6 +140,7 @@ export class ModelSyncController {
   register(): void {
     // Always register OAuth, so the provider shows up in /login right after install.
     this.registerProvider({ baseUrlInput: this.options.defaultBaseUrl })
+    this.registerRefreshCommand()
 
     this.options.pi.on('session_start', (_event, ctx) => {
       this.activeContext = ctx
@@ -152,6 +258,50 @@ export class ModelSyncController {
 
     if (!(await pi.setModel(refreshedModel)))
       throw new Error(`Unable to activate refreshed model ${identity.providerId}/${currentModel.id}`)
+  }
+
+  private registerRefreshCommand(): void {
+    const { pi, agentDir, identity } = this.options
+
+    pi.registerCommand('cliproxyapi-refresh', {
+      description: 'Force refresh CLIProxyAPI models from the remote catalog.',
+      handler: async (args, ctx) => {
+        if (args.trim()) {
+          ctx.ui.notify('Usage: /cliproxyapi-refresh', 'error')
+          return
+        }
+
+        const connection = resolveConnection(agentDir, identity.providerId)
+
+        if (!connection) {
+          ctx.ui.notify(
+            `CLIProxyAPI is not configured. Use /login ${identity.providerName} or /login ${identity.providerId}.`,
+            'error',
+          )
+          return
+        }
+
+        try {
+          const result = await this.refresh(connection, { forceRefresh: true, replaceCache: true })
+
+          // A newer refresh took over, which needs no message.
+          if (!result)
+            return
+
+          const staleSuffix = result.staleCount
+            ? ` (${result.staleCount} retained from cache)`
+            : ''
+
+          ctx.ui.notify(
+            `Refreshed ${result.modelCount} CLIProxyAPI models${staleSuffix} from ${result.modelsUrl}.`,
+            'info',
+          )
+        }
+        catch (error) {
+          ctx.ui.notify(`Failed to refresh CLIProxyAPI models: ${errorMessage(error)}`, 'error')
+        }
+      },
+    })
   }
 
   private registerProvider(connection: { baseUrlInput: string, apiKey?: string }, models?: PiProviderModel[]): void {

@@ -1,7 +1,7 @@
 import type { ExtensionAPI, ExtensionCommandContext } from '@earendil-works/pi-coding-agent'
 
+import type { UsageDocument } from '../../src/usage/bridge.ts'
 import type { UsageOverlayOptions } from '../../src/usage/overlay.ts'
-import type { UsageDocument } from '../../src/usage/types.ts'
 
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

@@ -1,9 +1,44 @@
-import type { QuotaWindow, UsageAccount, UsageDocument } from './types.ts'
-
 import { stripVTControlCharacters } from 'node:util'
 
 import { asRecord, finiteNumber } from '../utils.ts'
-import { BRIDGE_CONTRACT, REQUEST_TIMEOUT_MS, USAGE_PATH } from './constants.ts'
+
+const USAGE_PATH = '/v0/resource/plugins/pi-bridge/usage'
+/** pi-bridge response contract this client reads. */
+const BRIDGE_CONTRACT = '2'
+const REQUEST_TIMEOUT_MS = 15_000
+
+/** A pi-bridge usage document after validation. */
+export interface UsageDocument {
+  accounts: UsageAccount[]
+  /** Providers pi-bridge cannot read quota for. */
+  unsupportedProviders: string[]
+  /** When pi-bridge last polled the providers. */
+  updatedAt?: number
+  stale: boolean
+}
+
+export interface UsageAccount {
+  provider: string
+  label: string
+  status: string
+  disabled: boolean
+  unavailable: boolean
+  /** pi-bridge can read quota for this provider. */
+  supported: boolean
+  /** Why pi-bridge could not read the quota, with credentials redacted. */
+  error?: string
+  lastUsedAt?: number
+  windows: QuotaWindow[]
+}
+
+/** One quota window, such as 5h or 7d. pi-bridge calls it a group. */
+export interface QuotaWindow {
+  label: string
+  remainingFraction: number
+  resetAt?: number
+  /** Burn rate divided by the rate that lasts until the reset. */
+  paceMultiplier?: number
+}
 
 // pi-bridge text ends up in the terminal, so control characters go here, once.
 function asText(value: unknown): string | undefined {
