@@ -1,4 +1,4 @@
-import type { CodexClientModel } from '../../src/models/catalog.ts'
+import type { CodexClientModel } from './catalog.ts'
 
 import { describe, expect, it } from 'vitest'
 
@@ -12,8 +12,8 @@ import {
   supportsOpenAIGrammarTools,
   supportsReasoningEffortUpdates,
   toPiModel,
-} from '../../src/models/catalog.ts'
-import { ZERO_COST } from '../../src/models/pricing.ts'
+} from './catalog.ts'
+import { ZERO_COST } from './pricing.ts'
 
 describe('model mapping helpers', () => {
   it('extracts unique reasoning efforts from objects and strings', () => {

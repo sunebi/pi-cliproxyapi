@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { formatAgo, formatDuration, formatMultiplier, padEnd } from '../../src/usage/format.ts'
 import { HOUR, NOW } from './fixtures.ts'
+import { formatAgo, formatDuration, formatMultiplier, padEnd } from './format.ts'
 
 const MINUTE = 60_000
 

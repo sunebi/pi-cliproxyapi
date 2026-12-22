@@ -1,87 +1,25 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import type { Api, Model } from '@earendil-works/pi-ai'
+
+import { readFileSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { resolveOriginalCodexModulePath } from '../../src/codex/module-path.ts'
-import { computePatchedModuleCachePath, writePatchedModuleCache } from '../../src/codex/patch.ts'
+import {
+  CODEX_RELATIVE,
+  failingResolveSpecifier,
+  removeTempDirs,
+  tempDir,
+  writeFile,
+  writeMachOLikeHost,
+  writeOmpPluginsCodexTree,
+} from './fixtures.ts'
+import { loadCliproxyCodexStreams } from './load.ts'
+import { resolveOriginalCodexModulePath } from './module-path.ts'
+import { computePatchedModuleCachePath, patchCodexSource, writePatchedModuleCache } from './patch.ts'
 
-const tempDirs: string[] = []
-
-afterEach(() => {
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop()
-    if (dir) {
-      rmSync(dir, { recursive: true, force: true })
-    }
-  }
-})
-
-function tempDir(prefix: string): string {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix)))
-
-  tempDirs.push(dir)
-
-  return dir
-}
-
-function writeFile(path: string, contents: string): void {
-  mkdirSync(dirname(path), { recursive: true })
-  writeFileSync(path, contents, 'utf8')
-}
-
-const CODEX_RELATIVE = join('node_modules', '@earendil-works', 'pi-ai', 'dist', 'api', 'openai-codex-responses.js')
-
-function failingResolveSpecifier(): string {
-  throw Object.assign(new Error('Cannot find package \'@earendil-works/pi-ai\''), { code: 'ERR_MODULE_NOT_FOUND' })
-}
-
-function writeMachOLikeHost(root: string): string {
-  const entryPath = join(root, 'omp-darwin-arm64')
-
-  writeFile(entryPath, '\x00Mach-O')
-
-  return entryPath
-}
-
-function writePartialJsonPackage(nodeModulesDir: string): string {
-  const packageDir = join(nodeModulesDir, 'partial-json')
-
-  writeFile(
-    join(packageDir, 'package.json'),
-    JSON.stringify({
-      name: 'partial-json',
-      type: 'module',
-      exports: './index.js',
-    }),
-  )
-
-  writeFile(join(packageDir, 'index.js'), `export function parse(text) {\n\treturn { ok: true, text };\n}\n`)
-
-  return join(packageDir, 'index.js')
-}
-
-function writeOmpPluginsCodexTree(home: string): { codexPath: string, jsonParsePath: string, partialJsonPath: string } {
-  const pluginsNodeModules = join(home, '.omp', 'plugins', 'node_modules')
-  const codexPath = join(home, '.omp', 'plugins', CODEX_RELATIVE)
-  const jsonParsePath = join(dirname(dirname(codexPath)), 'utils', 'json-parse.js')
-
-  writeFile(
-    codexPath,
-    `import { parsePartial } from "../utils/json-parse.js";\nexport function streamSimple() {\n\treturn parsePartial('{"ok":');\n}\nexport function stream() {\n\treturn streamSimple();\n}\n`,
-  )
-
-  writeFile(
-    jsonParsePath,
-    `import { parse } from "partial-json";\nexport function parsePartial(text) {\n\treturn parse(text);\n}\n`,
-  )
-
-  const partialJsonPath = writePartialJsonPackage(pluginsNodeModules)
-
-  return { codexPath, jsonParsePath, partialJsonPath }
-}
+afterEach(removeTempDirs)
 
 describe('writePatchedModuleCache', () => {
   it('rewrites a bare partial-json import so a tmpdir cache can load it', async () => {
@@ -219,5 +157,113 @@ export function registerHook(fn) { registerCleanup(fn); }
     }
 
     expect(loadedB.streamSimple()).toEqual({ ok: true, text: '{"ok":' })
+  })
+})
+
+describe('codex WebSocket transport patch', () => {
+  it('falls back to SSE after exhausting WebSocket retries before stream start (Issue #33)', () => {
+    const source = readFileSync(
+      new URL('../../node_modules/@earendil-works/pi-ai/dist/api/openai-codex-responses.js', import.meta.url),
+      'utf8',
+    )
+
+    const patched = patchCodexSource(source, ['cliproxyapi'])
+
+    // WebSocket retries are still attempted before message stream start
+    expect(patched).toContain('let websocketRetries = 0;')
+    expect(patched).toContain('const maxWebSocketRetries = Number.isFinite(options?.maxRetries)')
+    expect(patched).toContain('? Math.min(Math.max(0, Math.floor(options.maxRetries)), 5)')
+    expect(patched).toContain(': 3;')
+
+    // When retries are exhausted before start, it must fall back to SSE instead of throwing
+    expect(patched).toContain('fallbackTransport: websocketStarted ? undefined : "sse"')
+    expect(patched).toContain('websocketSseFallbackSessions.add(sessionId);')
+    expect(patched).toMatch(/recordWebSocketSseFallback\([^)]*\);\s*break;/)
+    expect(patched).not.toContain('const websocketDisabledForSession = false;')
+    expect(patched).toContain('isWebSocketSseFallbackActive(')
+    expect(patched).toContain('(process.env.CLIPROXYAPI_TRANSPORT || options?.transport || "auto")')
+    expect(patched).toContain('export function closeOpenAICodexWebSocketSessions(sessionId)')
+  })
+
+  it('extends WebSocket idle TTL to 30 minutes to preserve implicit cache (Issue #33)', () => {
+    const source = readFileSync(
+      new URL('../../node_modules/@earendil-works/pi-ai/dist/api/openai-codex-responses.js', import.meta.url),
+      'utf8',
+    )
+
+    const patched = patchCodexSource(source, ['cliproxyapi'])
+
+    expect(patched).not.toContain('const SESSION_WEBSOCKET_CACHE_TTL_MS = 5 * 60 * 1000;')
+    expect(patched).toMatch(/SESSION_WEBSOCKET_CACHE_TTL_MS\s*=.*30\s*\*\s*60\s*\*\s*1000/)
+  })
+
+  it('falls back to SSE fetch when WebSocket connect fails before start (Issue #33)', async () => {
+    const streams = await loadCliproxyCodexStreams(['cliproxyapi'])
+    let fetchCalls = 0
+
+    const customFetch = async () => {
+      fetchCalls++
+      return new Response('', { status: 500, statusText: 'Server Error' })
+    }
+
+    const testModel = {
+      id: 'gpt-5.4',
+      provider: 'cliproxyapi',
+      baseUrl: 'http://127.0.0.1:19999',
+      input: ['text'],
+    } as unknown as Model<Api>
+
+    const stream1 = streams.streamSimple(
+      testModel,
+      {
+        messages: [
+          {
+            role: 'user',
+            content: 'hi',
+            timestamp: Date.now(),
+          },
+        ],
+      },
+      {
+        apiKey: 'test-api-key',
+        sessionId: 'test-ws-fallback-sess',
+        websocketConnectTimeoutMs: 50,
+        fetch: customFetch as unknown as typeof fetch,
+        maxRetries: 0,
+      },
+    )
+
+    await stream1.result()
+    expect(fetchCalls).toBe(1)
+
+    // Subsequent request in same session uses sticky SSE and calls fetch directly
+    const stream2 = streams.streamSimple(
+      testModel,
+      {
+        messages: [
+          {
+            role: 'user',
+            content: 'turn 2',
+            timestamp: Date.now(),
+          },
+        ],
+      },
+      {
+        apiKey: 'test-api-key',
+        sessionId: 'test-ws-fallback-sess',
+        fetch: customFetch as unknown as typeof fetch,
+        maxRetries: 0,
+      },
+    )
+
+    await stream2.result()
+    expect(fetchCalls).toBe(2)
+  })
+
+  it('exports closeOpenAICodexWebSocketSessions from the patched module instance', async () => {
+    const streams = await loadCliproxyCodexStreams(['cliproxyapi'])
+
+    expect(typeof (streams as any).closeOpenAICodexWebSocketSessions).toBe('function')
+    expect(() => (streams as any).closeOpenAICodexWebSocketSessions('missing-session')).not.toThrow()
   })
 })

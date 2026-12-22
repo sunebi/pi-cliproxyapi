@@ -1,7 +1,7 @@
 import type { ExtensionAPI, ExtensionCommandContext } from '@earendil-works/pi-coding-agent'
 
-import type { UsageDocument } from '../../src/usage/bridge.ts'
-import type { UsageOverlayOptions } from '../../src/usage/overlay.ts'
+import type { UsageDocument } from './bridge.ts'
+import type { UsageOverlayOptions } from './overlay.ts'
 
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -12,9 +12,9 @@ import { visibleWidth } from '@earendil-works/pi-tui'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { CONFIG_FILE_NAME } from '../../src/config.ts'
-import { createUsageOverlay, registerUsageCommand } from '../../src/usage/overlay.ts'
+import { CONFIG_FILE_NAME } from '../config.ts'
 import { NOW, plainTheme, quotaWindow, usageAccount, usageDocument } from './fixtures.ts'
+import { createUsageOverlay, registerUsageCommand } from './overlay.ts'
 
 const ESCAPE = '\u001B'
 

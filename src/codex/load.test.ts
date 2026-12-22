@@ -1,9 +1,16 @@
-import type { Context, SimpleStreamOptions } from '@earendil-works/pi-ai'
+import type { Api, Context, Model, SimpleStreamOptions } from '@earendil-works/pi-ai'
+
+import type { CliproxyCodexStreamSimple } from './load.ts'
 
 import { describe, expect, it } from 'vitest'
 
-import { loadCliproxyCodexStreams } from '../../src/codex/load.ts'
-import { adaptContextForModule, adaptTranscriptContext } from '../../src/codex/transcript.ts'
+import {
+  applyServiceTierPayloadHook,
+  loadCliproxyCodexStreams,
+  withServiceTier,
+  wrapStreamForServiceTier,
+} from './load.ts'
+import { adaptContextForModule, adaptTranscriptContext } from './transcript.ts'
 
 interface CapturedRequest {
   url: string
@@ -154,7 +161,12 @@ function wireUserItemIndex(body: Record<string, any>, text: string): number {
   })
 }
 
-describe('gPT Responses prompt caching', () => {
+const model = {
+  id: 'gpt-5.4',
+  provider: 'cliproxyapi',
+} as Model<Api>
+
+describe('prompt caching for GPT Responses', () => {
   const systemPrompt = '  Follow the project\'s rules.\n\n'
 
   const sseOptions = (captured: CapturedRequest[]): SimpleStreamOptions => ({
@@ -1139,5 +1151,87 @@ describe('loadCliproxyCodexStreams', () => {
     expect(typeof streams.streamSimple).toBe('function')
     expect(typeof streams.stream).toBe('function')
     expect(streams.api).toBe('cliproxyapi-codex-responses')
+  })
+})
+
+describe('fast stream wrapper', () => {
+  it('passes options through unchanged when Fast is not effective', () => {
+    let captured: SimpleStreamOptions | undefined
+    const streamResult = {} as ReturnType<CliproxyCodexStreamSimple>
+
+    const baseStream: CliproxyCodexStreamSimple = (_model, _context, options) => {
+      captured = options
+      return streamResult
+    }
+
+    const wrapped = wrapStreamForServiceTier(baseStream, () => undefined)
+    const options: SimpleStreamOptions = { timeoutMs: 1234 }
+
+    expect(wrapped(model, { messages: [] }, options)).toBe(streamResult)
+    expect(captured).toBe(options)
+  })
+
+  it('preserves stream options and composes the Fast payload hook when enabled', async () => {
+    let captured: SimpleStreamOptions | undefined
+    let observed: unknown
+    const streamResult = {} as ReturnType<CliproxyCodexStreamSimple>
+
+    const baseStream: CliproxyCodexStreamSimple = (_model, _context, options) => {
+      captured = options
+      return streamResult
+    }
+
+    const wrapped = wrapStreamForServiceTier(baseStream, () => 'priority')
+
+    const options: SimpleStreamOptions = {
+      timeoutMs: 1234,
+      onPayload: (payload) => {
+        observed = payload
+        return undefined
+      },
+    }
+
+    expect(wrapped(model, { messages: [] }, options)).toBe(streamResult)
+    expect(captured?.timeoutMs).toBe(1234)
+    expect(captured).not.toBe(options)
+    const shaped = await captured?.onPayload?.({ model: 'gpt-5.4' }, model)
+
+    expect(observed).toEqual({ model: 'gpt-5.4', service_tier: 'priority' })
+    expect(shaped).toEqual({ model: 'gpt-5.4', service_tier: 'priority' })
+  })
+})
+
+describe('fast payload shaping', () => {
+  it('adds priority without mutating the original payload', () => {
+    const original = { model: 'gpt-5.4', service_tier: 'default' }
+    const shaped = withServiceTier(original, 'priority')
+
+    expect(shaped).toEqual({ model: 'gpt-5.4', service_tier: 'priority' })
+    expect(original).toEqual({ model: 'gpt-5.4', service_tier: 'default' })
+  })
+
+  it('leaves non-object payloads unchanged', () => {
+    const arrayPayload: unknown[] = []
+
+    expect(withServiceTier(null, 'priority')).toBeNull()
+    expect(withServiceTier('payload', 'priority')).toBe('payload')
+    expect(withServiceTier(arrayPayload, 'priority')).toBe(arrayPayload)
+  })
+
+  it('lets pi payload hooks inspect and override the injected tier', async () => {
+    let observed: unknown
+
+    const result = await applyServiceTierPayloadHook({ model: 'gpt-5.4' }, model, 'priority', (payload) => {
+      observed = payload
+      return { ...(payload as Record<string, unknown>), service_tier: 'default' }
+    })
+
+    expect(observed).toEqual({ model: 'gpt-5.4', service_tier: 'priority' })
+    expect(result).toEqual({ model: 'gpt-5.4', service_tier: 'default' })
+  })
+
+  it('keeps priority when later payload hooks return undefined', async () => {
+    const result = await applyServiceTierPayloadHook({ model: 'gpt-5.4' }, model, 'priority', () => undefined)
+    expect(result).toEqual({ model: 'gpt-5.4', service_tier: 'priority' })
   })
 })

@@ -1,12 +1,12 @@
-import type { QuotaWindow, UsageAccount } from '../../src/usage/bridge.ts'
-import type { AccountRow, ProviderGroup } from '../../src/usage/table.ts'
+import type { QuotaWindow, UsageAccount } from './bridge.ts'
+import type { AccountRow, ProviderGroup } from './table.ts'
 
 import { stripVTControlCharacters } from 'node:util'
 
 import { describe, expect, it } from 'vitest'
 
-import { groupByProvider, renderTable } from '../../src/usage/table.ts'
 import { HOUR, NOW, plainTheme, quotaWindow, usageAccount, usageDocument } from './fixtures.ts'
+import { groupByProvider, renderTable } from './table.ts'
 
 const halfLeft = quotaWindow('5h Session', 0.5)
 const noneLeft = quotaWindow('5h Session', 0)

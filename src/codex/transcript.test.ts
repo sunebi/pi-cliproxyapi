@@ -7,7 +7,7 @@ import {
   adaptTranscriptContext,
   ensureTranscriptContext,
   supportsTranscriptSource,
-} from '../../src/codex/transcript.ts'
+} from './transcript.ts'
 
 describe('adaptTranscriptContext', () => {
   it('leaves classic context without system messages untouched', () => {

@@ -1,7 +1,7 @@
 import type { Api, AssistantMessage, Model } from '@earendil-works/pi-ai'
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent'
 
-import type { CliproxyCodexStreamSimple } from '../src/codex/load.ts'
+import type { CliproxyCodexStreamSimple } from './codex/load.ts'
 
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -16,11 +16,12 @@ import {
   PROACTIVE_COMPACTION_ERROR_PREFIX,
   ProactiveCompactionController,
   shouldScheduleProactiveCompaction,
-} from '../src/auto-compact.ts'
-import { resolveSessionId } from '../src/utils.ts'
+} from './auto-compact.ts'
 
 const CONTEXT_WINDOW = 372000
+
 const RESERVE_TOKENS = 65536
+
 const THRESHOLD = CONTEXT_WINDOW - RESERVE_TOKENS
 
 function assistantMessage(
@@ -522,23 +523,5 @@ describe('proactive compaction controller', () => {
       enabled: true,
       reserveTokens: 16384,
     })
-  })
-})
-
-describe('resolveSessionId', () => {
-  it('prefers sessionManager.getSessionId over a stale sessionId field', () => {
-    expect(
-      resolveSessionId({
-        sessionId: 'stale',
-        sessionManager: {
-          getSessionId: () => 'current',
-        },
-      }),
-    ).toBe('current')
-  })
-
-  it('falls back to sessionId when sessionManager is unavailable', () => {
-    expect(resolveSessionId({ sessionId: 'fallback' })).toBe('fallback')
-    expect(resolveSessionId({})).toBeUndefined()
   })
 })

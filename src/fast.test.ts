@@ -1,7 +1,7 @@
 import type { Api, Model } from '@earendil-works/pi-ai'
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from '@earendil-works/pi-coding-agent'
 
-import type { FastPreference } from '../src/fast.ts'
+import type { FastPreference } from './fast.ts'
 
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -9,8 +9,8 @@ import { join } from 'node:path'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { loadConfigFile, resolveFastDefault, saveConfigFile } from '../src/config.ts'
-import { FastModeController, registerFastCommands } from '../src/fast.ts'
+import { loadConfigFile, resolveFastDefault, saveConfigFile } from './config.ts'
+import { FastModeController, registerFastCommands } from './fast.ts'
 
 function createCommandHarness(
   fastMode: FastModeController,
@@ -89,6 +89,36 @@ afterEach(() => {
     if (path)
       rmSync(path, { recursive: true, force: true })
   }
+})
+
+describe('fastModeController', () => {
+  it('combines the global preference with model capability', () => {
+    const mode = new FastModeController(false)
+
+    mode.setSupportedModelIds(['gpt-5.4', ' gpt-5.5 ', ''])
+
+    expect(mode.isEnabled()).toBe(false)
+    expect(mode.isModelSupported('gpt-5.4')).toBe(true)
+    expect(mode.isModelSupported('gpt-5.5')).toBe(true)
+    expect(mode.getServiceTierFor('gpt-5.4')).toBeUndefined()
+    expect(mode.getServiceTierFor('custom-model')).toBeUndefined()
+
+    mode.setPreference(true)
+    expect(mode.getServiceTierFor('gpt-5.4')).toBe('priority')
+    expect(mode.getServiceTierFor('custom-model')).toBeUndefined()
+
+    mode.setPreference(false)
+    expect(mode.getServiceTierFor('gpt-5.4')).toBeUndefined()
+  })
+
+  it('updates the global preference', () => {
+    const mode = new FastModeController(false)
+
+    mode.setPreference(true)
+    expect(mode.isEnabled()).toBe(true)
+    mode.setPreference(false)
+    expect(mode.isEnabled()).toBe(false)
+  })
 })
 
 describe('speed commands', () => {

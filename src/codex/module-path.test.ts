@@ -6,87 +6,22 @@ import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import {
+  CODEX_FLAT_RELATIVE,
+  CODEX_RELATIVE,
+  failingResolveSpecifier,
+  removeTempDirs,
+  tempDir,
+  writeFile,
+  writeMachOLikeHost,
+  writeOmpPluginsCodexTree,
+} from './fixtures.ts'
+import {
   resolveCodexModuleFromNodeEntry,
   resolveOriginalCodexModulePath,
   wellKnownCodexModuleCandidates,
-} from '../../src/codex/module-path.ts'
+} from './module-path.ts'
 
-const tempDirs: string[] = []
-
-afterEach(() => {
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop()
-    if (dir) {
-      rmSync(dir, { recursive: true, force: true })
-    }
-  }
-})
-
-function tempDir(prefix: string): string {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix)))
-
-  tempDirs.push(dir)
-
-  return dir
-}
-
-function writeFile(path: string, contents: string): void {
-  mkdirSync(dirname(path), { recursive: true })
-  writeFileSync(path, contents, 'utf8')
-}
-
-const CODEX_RELATIVE = join('node_modules', '@earendil-works', 'pi-ai', 'dist', 'api', 'openai-codex-responses.js')
-
-const CODEX_FLAT_RELATIVE = join('node_modules', '@earendil-works', 'pi-ai', 'dist', 'openai-codex-responses.js')
-
-function failingResolveSpecifier(): string {
-  throw Object.assign(new Error('Cannot find package \'@earendil-works/pi-ai\''), { code: 'ERR_MODULE_NOT_FOUND' })
-}
-
-function writeMachOLikeHost(root: string): string {
-  const entryPath = join(root, 'omp-darwin-arm64')
-
-  writeFile(entryPath, '\x00Mach-O')
-
-  return entryPath
-}
-
-function writePartialJsonPackage(nodeModulesDir: string): string {
-  const packageDir = join(nodeModulesDir, 'partial-json')
-
-  writeFile(
-    join(packageDir, 'package.json'),
-    JSON.stringify({
-      name: 'partial-json',
-      type: 'module',
-      exports: './index.js',
-    }),
-  )
-
-  writeFile(join(packageDir, 'index.js'), `export function parse(text) {\n\treturn { ok: true, text };\n}\n`)
-
-  return join(packageDir, 'index.js')
-}
-
-function writeOmpPluginsCodexTree(home: string): { codexPath: string, jsonParsePath: string, partialJsonPath: string } {
-  const pluginsNodeModules = join(home, '.omp', 'plugins', 'node_modules')
-  const codexPath = join(home, '.omp', 'plugins', CODEX_RELATIVE)
-  const jsonParsePath = join(dirname(dirname(codexPath)), 'utils', 'json-parse.js')
-
-  writeFile(
-    codexPath,
-    `import { parsePartial } from "../utils/json-parse.js";\nexport function streamSimple() {\n\treturn parsePartial('{"ok":');\n}\nexport function stream() {\n\treturn streamSimple();\n}\n`,
-  )
-
-  writeFile(
-    jsonParsePath,
-    `import { parse } from "partial-json";\nexport function parsePartial(text) {\n\treturn parse(text);\n}\n`,
-  )
-
-  const partialJsonPath = writePartialJsonPackage(pluginsNodeModules)
-
-  return { codexPath, jsonParsePath, partialJsonPath }
-}
+afterEach(removeTempDirs)
 
 describe('wellKnownCodexModuleCandidates', () => {
   it('lists HOME/.omp, HOME/.pi, and global package roots without host-specific paths', () => {
@@ -511,5 +446,37 @@ describe('resolveOriginalCodexModulePath', () => {
     })
 
     expect(resolved.path).toBe(managedCodex)
+  })
+})
+
+describe('codex protocol module resolution', () => {
+  it('finds pi-ai nested beneath pi\'s bundled Node package', () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'pi-cliproxyapi-codex-resolution-test-')))
+    const cliEntry = join(root, 'node_modules', '@earendil-works', 'pi-coding-agent', 'dist', 'bundle', 'cli.js')
+
+    const codexModule = join(
+      root,
+      'node_modules',
+      '@earendil-works',
+      'pi-coding-agent',
+      'node_modules',
+      '@earendil-works',
+      'pi-ai',
+      'dist',
+      'api',
+      'openai-codex-responses.js',
+    )
+
+    try {
+      mkdirSync(dirname(cliEntry), { recursive: true })
+      mkdirSync(dirname(codexModule), { recursive: true })
+      writeFileSync(cliEntry, '', 'utf8')
+      writeFileSync(codexModule, '', 'utf8')
+
+      expect(resolveCodexModuleFromNodeEntry(cliEntry)).toBe(codexModule)
+    }
+    finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 })

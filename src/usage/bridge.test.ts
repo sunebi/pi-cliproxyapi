@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { describeFailure, fetchUsage, parseUsageDocument } from '../../src/usage/bridge.ts'
+import { describeFailure, fetchUsage, parseUsageDocument } from './bridge.ts'
 import { HOUR, NOW } from './fixtures.ts'
 
 const at = (hours: number): string => new Date(NOW + hours * HOUR).toISOString()

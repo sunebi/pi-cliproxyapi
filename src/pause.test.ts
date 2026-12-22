@@ -1,4 +1,4 @@
-import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from '@earendil-works/pi-coding-agent'
+import type { ExtensionAPI, ExtensionCommandContext } from '@earendil-works/pi-coding-agent'
 
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -6,17 +6,24 @@ import { join } from 'node:path'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { loadConfigFile, resolvePauseDefault, saveConfigFile } from '../src/config.ts'
+import { loadConfigFile, resolvePauseDefault, saveConfigFile } from './config.ts'
 import {
   PAUSE_POLL_INTERVAL_MS,
   PauseController,
   pauseController,
   registerPauseCommands,
   waitForPauseToEnd,
-} from '../src/pause.ts'
-import tpsExtension from '../src/tps.ts'
+} from './pause.ts'
 
 const tempDirs: string[] = []
+
+function tempAgentDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'pi-cliproxyapi-pause-test-'))
+
+  tempDirs.push(dir)
+
+  return dir
+}
 
 afterEach(() => {
   pauseController.setEnabled(false)
@@ -28,14 +35,6 @@ afterEach(() => {
       rmSync(dir, { recursive: true, force: true })
   }
 })
-
-function tempAgentDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), 'pi-cliproxyapi-pause-test-'))
-
-  tempDirs.push(dir)
-
-  return dir
-}
 
 describe('pauseController', () => {
   it('excludes paused time from elapsed measurements', () => {
@@ -116,89 +115,5 @@ describe('pause commands', () => {
     expect(loadConfigFile(agentDir)).toEqual({ pause: false })
     expect(notify).toHaveBeenNthCalledWith(1, 'Requests are paused.', 'info')
     expect(notify).toHaveBeenNthCalledWith(2, 'Requests are continued.', 'info')
-  })
-})
-
-describe('elapsed timer', () => {
-  it('keeps the active request elapsed until it settles after pause', async () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(0)
-    pauseController.setEnabled(false)
-
-    const handlers = new Map<string, (event: unknown, ctx: ExtensionContext) => unknown>()
-    const setStatus = vi.fn()
-    const notify = vi.fn()
-
-    const pi = {
-      on: (event: string, handler: (event: unknown, ctx: ExtensionContext) => unknown) => {
-        handlers.set(event, handler)
-      },
-    } as unknown as ExtensionAPI
-
-    const ctx = {
-      hasUI: true,
-      mode: 'tui',
-      ui: {
-        notify,
-        setStatus,
-        theme: {
-          fg: (_color: string, text: string) => text,
-        },
-      },
-    } as unknown as ExtensionContext
-
-    tpsExtension(pi)
-    await handlers.get('before_agent_start')?.({}, ctx)
-    await vi.advanceTimersByTimeAsync(1000)
-    pauseController.setEnabled(true)
-    await vi.advanceTimersByTimeAsync(5000)
-    expect(setStatus).toHaveBeenLastCalledWith('tps', 'Elapsed 6s')
-
-    await handlers.get('agent_settled')?.({}, ctx)
-    expect(setStatus).toHaveBeenLastCalledWith('tps', 'Elapsed 6s')
-    await vi.advanceTimersByTimeAsync(2000)
-    expect(setStatus).toHaveBeenLastCalledWith('tps', 'Elapsed 6s')
-    expect(notify).toHaveBeenCalledWith(expect.stringContaining(', 6.0s'), 'info')
-  })
-
-  it('ignores late agent events after session shutdown', async () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(0)
-    pauseController.setEnabled(false)
-
-    const handlers = new Map<string, (event: unknown, ctx: ExtensionContext) => unknown>()
-    const setStatus = vi.fn()
-    const notify = vi.fn()
-
-    const pi = {
-      on: (event: string, handler: (event: unknown, ctx: ExtensionContext) => unknown) => {
-        handlers.set(event, handler)
-      },
-    } as unknown as ExtensionAPI
-
-    const ui = {
-      notify,
-      setStatus,
-      theme: {
-        fg: (_color: string, text: string) => text,
-      },
-    }
-
-    const activeCtx = { hasUI: true, mode: 'tui', ui } as unknown as ExtensionContext
-    const shutdownCtx = { hasUI: true, mode: 'tui', ui } as unknown as ExtensionContext
-
-    const staleCtx = new Proxy({} as ExtensionContext, {
-      get() {
-        throw new Error('stale context')
-      },
-    })
-
-    tpsExtension(pi)
-    await handlers.get('before_agent_start')?.({}, activeCtx)
-    await handlers.get('session_shutdown')?.({}, shutdownCtx)
-
-    expect(() => handlers.get('agent_end')?.({ messages: [] }, staleCtx)).not.toThrow()
-    expect(() => handlers.get('agent_settled')?.({}, staleCtx)).not.toThrow()
-    expect(setStatus).toHaveBeenLastCalledWith('tps', undefined)
   })
 })

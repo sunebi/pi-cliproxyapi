@@ -21,7 +21,7 @@ import {
   resolveFastDefault,
   resolveIdentity,
   saveConfigFile,
-} from '../src/config.ts'
+} from './config.ts'
 
 const tempDirs: string[] = []
 
