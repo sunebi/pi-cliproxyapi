@@ -8,7 +8,7 @@ import { FooterComponent } from '@earendil-works/pi-coding-agent'
 
 import { pauseController } from './pause.ts'
 
-const FAST_FOOTER_PATCH = Symbol.for('@router-for-me/pi-cliproxyapi-provider/fast-footer-patch')
+const FAST_FOOTER_PATCH = Symbol.for('@sunebi/pi-cliproxyapi/fast-footer-patch')
 const FAST_REFRESH_STATUS_KEY = 'cliproxyapi-fast-refresh'
 // Orange labels: truecolor #ffa500, xterm 214
 const ORANGE_TRUECOLOR = '\x1B[38;2;255;165;0m'

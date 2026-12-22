@@ -208,7 +208,7 @@ export function patchCodexSource(source: string, providerIds: string[], options:
 export function computePatchedModuleCachePath(
   originalPath: string,
   patchedSource: string,
-  cacheDir: string = join(tmpdir(), 'pi-cliproxyapi-provider'),
+  cacheDir: string = join(tmpdir(), 'pi-cliproxyapi'),
 ): string {
   const hash = createHash('sha1')
     .update('resolved-imports-v2\n')

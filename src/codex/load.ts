@@ -26,6 +26,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
+import { logWarn } from '../log.ts'
 import { CLIPROXYAPI_CODEX_API } from './constants.ts'
 import { resolveOriginalCodexModulePath } from './module-path.ts'
 import { computePatchedModuleCachePath, patchCodexSource, writePatchedModuleCache } from './patch.ts'
@@ -92,11 +93,7 @@ export async function loadCliproxyCodexStreams(
   const closeOpenAICodexWebSocketSessions
     = typeof mod.closeOpenAICodexWebSocketSessions === 'function'
       ? mod.closeOpenAICodexWebSocketSessions
-      : () => {
-          console.warn(
-            '[pi-cliproxyapi-provider] patched openai-codex-responses module is missing closeOpenAICodexWebSocketSessions export',
-          )
-        }
+      : () => logWarn('patched openai-codex-responses module is missing closeOpenAICodexWebSocketSessions export')
 
   const supportsTranscript = supportsTranscriptSource(originalSource)
   const adaptContext = (context: Context): Context => adaptContextForModule(context, supportsTranscript)
