@@ -36,7 +36,7 @@ jobs:
 
       - name: Publish to npm
         run: |
-          if npm view "$(jq -r .name package.json)@${GITHUB_REF_NAME#v}" version > /dev/null 2>&1; then
+          if bun info "$(jq -r .name package.json)@${GITHUB_REF_NAME#v}" version > /dev/null 2>&1; then
             echo "This version is already on npm"
           else
             npm publish
