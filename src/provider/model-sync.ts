@@ -187,26 +187,10 @@ export class ModelSyncController {
         apiKey: hasStoredLogin ? undefined : connection.apiKey,
       }, loaded.models)
 
-      if (fromCache) {
-        const cachedStaleModels = loaded.models.filter(model => model.stale)
-
-        if (cachedStaleModels.length > 0) {
-          this.staleModelIds = cachedStaleModels.map(model => model.id)
-
-          if (this.activeContext)
-            this.notifyStaleModel(this.activeContext)
-        }
-
-        if (!options.forceRefresh) {
-          void this.refresh(connection, { forceRefresh: true }).catch(() => {
-            // Suppressed: logging this into the TUI corrupts the display.
-            // The refresh path already reschedules the next attempt.
-          })
-        }
-      }
-      else {
+      if (fromCache)
+        this.handleCachedModels(connection, loaded, options.forceRefresh)
+      else
         this.handleRefreshOutcome(loaded)
-      }
 
       return {
         modelCount: loaded.models.length,
@@ -319,6 +303,26 @@ export class ModelSyncController {
       fastMode,
       refreshCoordinator: this.coordinator,
       onRefreshOutcome: loaded => this.handleRefreshOutcome(loaded),
+    })
+  }
+
+  /** Cached models go out first; unless this was a forced refresh, a fresh catalog follows in the background. */
+  private handleCachedModels(connection: Connection, loaded: MappedModels, forced?: boolean): void {
+    const staleModels = loaded.models.filter(model => model.stale)
+
+    if (staleModels.length > 0) {
+      this.staleModelIds = staleModels.map(model => model.id)
+
+      if (this.activeContext)
+        this.notifyStaleModel(this.activeContext)
+    }
+
+    if (forced)
+      return
+
+    void this.refresh(connection, { forceRefresh: true }).catch(() => {
+      // Suppressed: logging this into the TUI corrupts the display.
+      // The refresh path already reschedules the next attempt.
     })
   }
 

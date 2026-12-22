@@ -155,6 +155,10 @@ export function supportsOpenAIGrammarTools(model: CodexClientModel): boolean {
   )
 }
 
+function firstPositive(...values: unknown[]): number | undefined {
+  return values.find((value): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0)
+}
+
 export function toPiModel(
   model: CodexClientModel,
   costCatalog?: ModelsDevCostCatalog,
@@ -175,33 +179,13 @@ export function toPiModel(
   const efforts = extractReasoningEfforts(model)
   const hasReasoning = efforts.some(effort => effort !== 'none')
 
-  const contextWindow
-    = (typeof model.context_window === 'number' && model.context_window > 0
-      ? model.context_window
-      : undefined)
-    ?? (typeof model.max_context_window === 'number' && model.max_context_window > 0
-      ? model.max_context_window
-      : undefined)
-    ?? DEFAULT_CONTEXT_WINDOW
+  const contextWindow = firstPositive(model.context_window, model.max_context_window) ?? DEFAULT_CONTEXT_WINDOW
 
   const cost = costCatalog
     ? matchModelCost(id, costCatalog, fastMode && supportsFastServiceTier(model))
     : { ...ZERO_COST }
 
-  const maxTokens
-    = (typeof model.max_tokens === 'number' && Number.isFinite(model.max_tokens) && model.max_tokens > 0
-      ? model.max_tokens
-      : undefined)
-    ?? (typeof model.max_output_tokens === 'number'
-      && Number.isFinite(model.max_output_tokens)
-      && model.max_output_tokens > 0
-      ? model.max_output_tokens
-      : undefined)
-    ?? (typeof model.max_completion_tokens === 'number'
-      && Number.isFinite(model.max_completion_tokens)
-      && model.max_completion_tokens > 0
-      ? model.max_completion_tokens
-      : undefined)
+  const maxTokens = firstPositive(model.max_tokens, model.max_output_tokens, model.max_completion_tokens)
     ?? DEFAULT_MAX_TOKENS
 
   const compat: PiProviderModelCompat = {}
