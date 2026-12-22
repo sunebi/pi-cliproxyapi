@@ -141,6 +141,92 @@ export function wellKnownCodexModuleCandidates(homeDirectory: string): string[] 
   ]
 }
 
+// Path-like string literals, such as "/foo/bar", "./cli.js" or "../dist/cli.js".
+const PATH_LITERAL = /["'`]((\/|[A-Z]:[\\/]|\.{1,2}[\\/])[^"'`\r\n]+)["'`]/gi
+const HOME_JOIN = /join\s*\(\s*(homedir\(\)|process\.env\.HOME|process\.env\.USERPROFILE)\s*,([^)]*)\)/g
+const STRING_LITERAL = /["'`]([^"'`\r\n]+)["'`]/g
+const SHELL_HOME_PATH = /["'`]?(?:~|\$HOME|\$\{HOME\})([\\/][^"'`\s]+)["'`]?/g
+
+/** `<installDir>/releases/<current-version>` of a managed pi install, when it has a current version. */
+function currentReleaseDir(installDir: string): string | undefined {
+  const versionPath = join(installDir, 'current-version')
+
+  if (!existsSync(versionPath))
+    return undefined
+
+  const version = readFileSync(versionPath, 'utf8').trim()
+
+  return version
+    ? join(installDir, 'releases', version)
+    : undefined
+}
+
+/** pi-ai's module in the node_modules that `entry` resolves from, also nested under pi-coding-agent. */
+function findInstalledCodexModule(entry: string): string | undefined {
+  const nodeModulesDirs = createRequire(pathToFileURL(entry)).resolve.paths('@earendil-works/pi-ai') ?? []
+
+  return nodeModulesDirs
+    .flatMap(nodeModulesDir => CODEX_DIST_SUBPATHS.flatMap(distSubpath => [
+      join(nodeModulesDir, '@earendil-works', 'pi-ai', distSubpath),
+      join(nodeModulesDir, '@earendil-works', 'pi-coding-agent', 'node_modules', '@earendil-works', 'pi-ai', distSubpath),
+    ]))
+    .find(candidate => existsSync(candidate))
+}
+
+function homesFor(base: string, defaultHome: string): string[] {
+  if (base === 'process.env.USERPROFILE')
+    return [process.env.USERPROFILE || defaultHome]
+
+  if (base === 'process.env.HOME')
+    return [process.env.HOME || defaultHome]
+
+  return [
+    ...new Set([
+      homedir(),
+      defaultHome,
+    ].filter(Boolean)),
+  ]
+}
+
+/** Entry points a small wrapper script refers to: path literals, `join(homedir(), ...)` calls and `~/...` paths. */
+function referencedEntries(script: string): string[] {
+  if (statSync(script).size >= 8192)
+    return []
+
+  const content = readFileSync(script, 'utf8')
+  const defaultHome = process.env.HOME || process.env.USERPROFILE || homedir()
+
+  const literals = [
+    ...content.matchAll(PATH_LITERAL),
+  ]
+    .flatMap(match => match[1]?.trim() || [])
+    .map(ref => resolve(dirname(script), ref))
+
+  const homeJoins = [
+    ...content.matchAll(HOME_JOIN),
+  ].flatMap(([, base = '', args = '']) => {
+    const segments = [
+      ...args.matchAll(STRING_LITERAL),
+    ].flatMap(match => match[1]?.trim() || [])
+
+    return segments.length > 0
+      ? homesFor(base, defaultHome).map(home => join(home, ...segments))
+      : []
+  })
+
+  const shellHomes = [
+    ...content.matchAll(SHELL_HOME_PATH),
+  ]
+    .flatMap(match => match[1]?.trim() || [])
+    .map(ref => join(defaultHome, ref.replace(/^[\\/]+/, '')))
+
+  return [
+    ...literals,
+    ...homeJoins,
+    ...shellHomes,
+  ]
+}
+
 export function resolveCodexModuleFromNodeEntry(entryPath: string): string | undefined {
   const visited = new Set<string>()
   const queue = [entryPath]
@@ -158,94 +244,19 @@ export function resolveCodexModuleFromNodeEntry(entryPath: string): string | und
         continue
 
       const real = realpathSync(current)
-      const require = createRequire(pathToFileURL(real))
+      const found = findInstalledCodexModule(real)
 
-      for (const nodeModulesDir of require.resolve.paths('@earendil-works/pi-ai') ?? []) {
-        for (const distSubpath of CODEX_DIST_SUBPATHS) {
-          const directCandidate = join(nodeModulesDir, '@earendil-works', 'pi-ai', distSubpath)
+      if (found)
+        return found
 
-          if (existsSync(directCandidate)) {
-            return directCandidate
-          }
+      // Managed pi launcher: <agentDir>/bin/pi runs <agentDir>/install/releases/<version>.
+      const release = currentReleaseDir(join(dirname(dirname(real)), 'install'))
 
-          const nestedCandidate = join(
-            nodeModulesDir,
-            '@earendil-works',
-            'pi-coding-agent',
-            'node_modules',
-            '@earendil-works',
-            'pi-ai',
-            distSubpath,
-          )
+      if (release)
+        queue.push(join(release, 'package.json'))
 
-          if (existsSync(nestedCandidate)) {
-            return nestedCandidate
-          }
-        }
-      }
-
-      // Managed Pi launcher (<agentDir>/bin/pi -> <agentDir>/install/releases/<version>)
-      const managedInstallDir = join(dirname(dirname(real)), 'install')
-      const managedCurrentVersionPath = join(managedInstallDir, 'current-version')
-
-      if (existsSync(managedCurrentVersionPath)) {
-        const currentVersion = readFileSync(managedCurrentVersionPath, 'utf8').trim()
-        if (currentVersion) {
-          queue.push(join(managedInstallDir, 'releases', currentVersion, 'package.json'))
-        }
-      }
-
-      // If current is a small text script (wrapper / trampoline), inspect it for referenced entry paths or imports
-      if (statSync(real).size < 8192) {
-        const content = readFileSync(real, 'utf8')
-        // Look for path-like string literals (e.g. "/foo/bar", "./cli.js", "../dist/cli.js")
-        const pathMatches = content.matchAll(/["'`]((\/|[A-Z]:[\\/]|\.{1,2}[\\/])[^"'`\r\n]+)["'`]/gi)
-
-        for (const match of pathMatches) {
-          const ref = match[1]?.trim()
-          if (ref) {
-            queue.push(resolve(dirname(real), ref))
-          }
-        }
-
-        const defaultHome = process.env.HOME || process.env.USERPROFILE || homedir()
-
-        for (const homeJoinMatch of content.matchAll(
-          /join\s*\(\s*(homedir\(\)|process\.env\.HOME|process\.env\.USERPROFILE)\s*,([^)]*)\)/g,
-        )) {
-          const baseExpr = homeJoinMatch[1] ?? ''
-
-          const baseHomes
-            = baseExpr === 'process.env.USERPROFILE'
-              ? [process.env.USERPROFILE || defaultHome]
-              : baseExpr === 'process.env.HOME'
-                ? [process.env.HOME || defaultHome]
-                : Array.from(new Set([
-                    homedir(),
-                    defaultHome,
-                  ].filter(Boolean)))
-
-          const argsText = homeJoinMatch[2] ?? ''
-
-          const segments = [
-            ...argsText.matchAll(/["'`]([^"'`\r\n]+)["'`]/g),
-          ]
-            .flatMap(match => match[1]?.trim() || [])
-
-          if (segments.length > 0) {
-            for (const baseHome of baseHomes) {
-              queue.push(join(baseHome, ...segments))
-            }
-          }
-        }
-
-        for (const shellHomeMatch of content.matchAll(/["'`]?(?:~|\$HOME|\$\{HOME\})([\\/][^"'`\s]+)["'`]?/g)) {
-          const rel = shellHomeMatch[1]?.trim()
-          if (rel) {
-            queue.push(join(defaultHome, rel.replace(/^[\\/]+/, '')))
-          }
-        }
-      }
+      // A small text script (wrapper, trampoline) may name the real entry.
+      queue.push(...referencedEntries(real))
     }
     catch {
       // Ignore invalid or unavailable runtime entrypoints.
@@ -256,39 +267,23 @@ export function resolveCodexModuleFromNodeEntry(entryPath: string): string | und
 }
 
 function resolveManagedInstallCandidates(homeDirectory: string): string[] {
-  const installDirs = [
-    join(homeDirectory, '.pi', 'agent', 'install'),
-  ]
+  try {
+    const releaseDir = currentReleaseDir(join(homeDirectory, '.pi', 'agent', 'install'))
 
-  const candidates: string[] = []
+    if (!releaseDir)
+      return []
 
-  for (const installDir of installDirs) {
-    try {
-      const currentVersionPath = join(installDir, 'current-version')
-
-      if (!existsSync(currentVersionPath))
-        continue
-
-      const currentVersion = readFileSync(currentVersionPath, 'utf8').trim()
-
-      if (!currentVersion)
-        continue
-
-      const releaseDir = join(installDir, 'releases', currentVersion)
-
-      candidates.push(
-        join(releaseDir, CODEX_MODULE_RELATIVE),
-        join(releaseDir, CODEX_MODULE_FLAT_RELATIVE),
-        join(releaseDir, 'node_modules', '@earendil-works', 'pi-coding-agent', CODEX_MODULE_RELATIVE),
-        join(releaseDir, 'node_modules', '@earendil-works', 'pi-coding-agent', CODEX_MODULE_FLAT_RELATIVE),
-      )
-    }
-    catch {
-      // Ignore unreadable managed install state.
-    }
+    return [
+      join(releaseDir, CODEX_MODULE_RELATIVE),
+      join(releaseDir, CODEX_MODULE_FLAT_RELATIVE),
+      join(releaseDir, 'node_modules', '@earendil-works', 'pi-coding-agent', CODEX_MODULE_RELATIVE),
+      join(releaseDir, 'node_modules', '@earendil-works', 'pi-coding-agent', CODEX_MODULE_FLAT_RELATIVE),
+    ]
   }
-
-  return candidates
+  catch {
+    // Ignore unreadable managed install state.
+    return []
+  }
 }
 
 function expandCodexCandidateVariants(candidate: string): string[] {
@@ -300,6 +295,129 @@ function expandCodexCandidateVariants(candidate: string): string[] {
   }
 
   return [candidate]
+}
+
+/** The result of `run`, or `undefined` when it throws. */
+function attempt<T>(run: () => T): T | undefined {
+  try {
+    return run()
+  }
+  catch {
+    return undefined
+  }
+}
+
+/** The pi-coding-agent package the extension runs in, when the host exposes it. */
+function packageEntry(): string | undefined {
+  const packageDir = attempt(() => getPackageDir())
+
+  return packageDir
+    ? join(packageDir, 'package.json')
+    : undefined
+}
+
+function wellKnownPiEntries(homeDirectory: string): string[] {
+  return [
+    join(homeDirectory, '.pi', 'bin', 'pi'),
+    join(homeDirectory, '.pi', 'agent', 'bin', 'pi'),
+    join(homeDirectory, '.pi', 'runtime', 'bin', 'pi'),
+    join(homeDirectory, '.pi', 'runtime', 'node_modules', '.bin', 'pi'),
+    join(homeDirectory, '.bun', 'bin', 'pi'),
+    join(homeDirectory, '.local', 'bin', 'pi'),
+    join(homeDirectory, '.npm-global', 'bin', 'pi'),
+    '/usr/local/bin/pi',
+    '/opt/homebrew/bin/pi',
+  ]
+}
+
+/**
+ * Entry points of the running pi host, most specific first.
+ *
+ * pi's bundled Node CLI exposes pi-ai to extensions as a virtual module. Resolving the physical nested
+ * dependency from the CLI entry first lets the extension share the host's module instances, such as
+ * session resources. Oh My Pi Mach-O hosts have no Node entry at argv[1], so they are skipped.
+ */
+function* hostEntries(
+  options: ResolveOriginalCodexModulePathOptions,
+  nodeEntry: string | undefined,
+  homeDirectory: string | undefined,
+): Generator<string> {
+  if (nodeEntry)
+    yield nodeEntry
+
+  // Without an explicit entry (e.g. inside subagent runners), also check the active
+  // pi-coding-agent package root and the well-known CLI binaries.
+  if ('nodeEntry' in options)
+    return
+
+  if (!('resolveSpecifier' in options)) {
+    const entry = packageEntry()
+
+    if (entry)
+      yield entry
+  }
+
+  if (!homeDirectory)
+    return
+
+  for (const entry of wellKnownPiEntries(homeDirectory)) {
+    if (entry !== nodeEntry && existsSync(entry))
+      yield entry
+  }
+}
+
+/**
+ * Files next to the pi-ai entry the extension resolves. Pi >=1.5 maps @earendil-works/pi-ai to
+ * pi-coding-agent's extension view rather than pi-ai/dist, so the physical module comes from that host entry.
+ */
+function piAiCandidates(resolveSpecifier: (specifier: string) => string): string[] {
+  const main = attempt(() => fileURLToPath(resolveSpecifier('@earendil-works/pi-ai')))
+
+  if (!main)
+    return []
+
+  const distDir = dirname(main)
+
+  const direct = [
+    join(distDir, 'api/openai-codex-responses.js'),
+    join(distDir, 'openai-codex-responses.js'),
+  ]
+
+  if (direct.some(candidate => existsSync(candidate)))
+    return direct
+
+  const hostModule = resolveCodexModuleFromNodeEntry(main)
+
+  return hostModule
+    ? [...direct, hostModule]
+    : direct
+}
+
+/** Where the module may be: the pi-ai the extension resolves, the host it came from, then managed and well-known installs. */
+function codexModuleCandidates(
+  resolveSpecifier: (specifier: string) => string,
+  homeDirectory: string | undefined,
+): string[] {
+  const candidates: string[] = []
+  const subpath = attempt(() => fileURLToPath(resolveSpecifier('@earendil-works/pi-ai/api/openai-codex-responses')))
+
+  if (subpath)
+    candidates.push(subpath)
+
+  candidates.push(...piAiCandidates(resolveSpecifier))
+
+  if (!candidates.some(candidate => existsSync(candidate))) {
+    const hostModule = attempt(() =>
+      resolveCodexModuleFromNodeEntry(fileURLToPath(resolveSpecifier('@earendil-works/pi-coding-agent'))))
+
+    if (hostModule)
+      candidates.push(hostModule)
+  }
+
+  if (homeDirectory)
+    candidates.push(...resolveManagedInstallCandidates(homeDirectory), ...wellKnownCodexModuleCandidates(homeDirectory))
+
+  return candidates
 }
 
 /**
@@ -324,135 +442,32 @@ export function resolveOriginalCodexModulePath(options: ResolveOriginalCodexModu
     ? options.nodeEntry
     : process.argv[1]
 
-  const homeDirectory
-    = 'homeDirectory' in options
-      ? options.homeDirectory
-      : process.env.HOME || process.env.USERPROFILE
+  const homeDirectory = 'homeDirectory' in options
+    ? options.homeDirectory
+    : process.env.HOME || process.env.USERPROFILE
 
-  const candidates: string[] = []
+  for (const entry of hostEntries(options, nodeEntry, homeDirectory)) {
+    const hostModule = resolveCodexModuleFromNodeEntry(entry)
 
-  // pi's bundled Node CLI exposes pi-ai to extensions as a virtual module. Resolve the
-  // physical nested dependency from the CLI entry first so the extension shares the host's
-  // module instances, such as session resources. Oh My Pi Mach-O hosts have no Node entry
-  // at argv[1], so skip them.
-  if (nodeEntry) {
-    const bundledHostModule = resolveCodexModuleFromNodeEntry(nodeEntry)
-    if (bundledHostModule && existsSync(bundledHostModule)) {
+    if (hostModule && existsSync(hostModule)) {
       return {
-        path: bundledHostModule,
-        dir: dirname(bundledHostModule),
+        path: hostModule,
+        dir: dirname(hostModule),
       }
     }
   }
 
-  // Also check the active pi-coding-agent package root and well-known CLI binaries
-  // if nodeEntry wasn't explicitly provided in options (e.g. inside subagent runners).
-  if (!('nodeEntry' in options) && !('resolveSpecifier' in options)) {
-    try {
-      if (typeof getPackageDir === 'function') {
-        const packageDir = getPackageDir()
-        if (packageDir) {
-          const bundledHostModule = resolveCodexModuleFromNodeEntry(join(packageDir, 'package.json'))
-          if (bundledHostModule && existsSync(bundledHostModule)) {
-            return {
-              path: bundledHostModule,
-              dir: dirname(bundledHostModule),
-            }
-          }
-        }
-      }
-    }
-    catch {
-      // Ignore when host does not expose a resolvable package directory.
-    }
+  const candidates = codexModuleCandidates(resolveSpecifier, homeDirectory)
+
+  const path = candidates
+    .flatMap(candidate => expandCodexCandidateVariants(candidate))
+    .find(candidate => existsSync(candidate))
+
+  if (!path)
+    throw new Error(`Cannot resolve openai-codex-responses.js (tried: ${candidates.join(', ') || 'none'})`)
+
+  return {
+    path,
+    dir: dirname(path),
   }
-
-  if (!('nodeEntry' in options) && homeDirectory) {
-    const wellKnownEntries = [
-      join(homeDirectory, '.pi', 'bin', 'pi'),
-      join(homeDirectory, '.pi', 'agent', 'bin', 'pi'),
-      join(homeDirectory, '.pi', 'runtime', 'bin', 'pi'),
-      join(homeDirectory, '.pi', 'runtime', 'node_modules', '.bin', 'pi'),
-      join(homeDirectory, '.bun', 'bin', 'pi'),
-      join(homeDirectory, '.local', 'bin', 'pi'),
-      join(homeDirectory, '.npm-global', 'bin', 'pi'),
-      '/usr/local/bin/pi',
-      '/opt/homebrew/bin/pi',
-    ]
-    for (const entry of wellKnownEntries) {
-      if (entry !== nodeEntry && existsSync(entry)) {
-        const bundledHostModule = resolveCodexModuleFromNodeEntry(entry)
-        if (bundledHostModule && existsSync(bundledHostModule)) {
-          return {
-            path: bundledHostModule,
-            dir: dirname(bundledHostModule),
-          }
-        }
-      }
-    }
-  }
-
-  try {
-    const subpath = resolveSpecifier('@earendil-works/pi-ai/api/openai-codex-responses')
-    candidates.push(fileURLToPath(subpath))
-  }
-  catch {
-    // ignore and try filesystem candidates
-  }
-
-  try {
-    const main = fileURLToPath(resolveSpecifier('@earendil-works/pi-ai'))
-    const distDir = dirname(main)
-
-    const directCandidates = [
-      join(distDir, 'api/openai-codex-responses.js'),
-      join(distDir, 'openai-codex-responses.js'),
-    ]
-
-    candidates.push(...directCandidates)
-
-    // Pi >=1.5 maps @earendil-works/pi-ai to pi-coding-agent's extension view
-    // rather than pi-ai/dist. Resolve the physical pi-ai module from that host entry.
-    if (!directCandidates.some(candidate => existsSync(candidate))) {
-      const hostModule = resolveCodexModuleFromNodeEntry(main)
-      if (hostModule) {
-        candidates.push(hostModule)
-      }
-    }
-  }
-  catch {
-    // ignore
-  }
-
-  if (!candidates.some(candidate => candidate && existsSync(candidate))) {
-    try {
-      const hostEntry = fileURLToPath(resolveSpecifier('@earendil-works/pi-coding-agent'))
-      const hostModule = resolveCodexModuleFromNodeEntry(hostEntry)
-
-      if (hostModule) {
-        candidates.push(hostModule)
-      }
-    }
-    catch {
-      // ignore
-    }
-  }
-
-  if (homeDirectory) {
-    candidates.push(...resolveManagedInstallCandidates(homeDirectory))
-    candidates.push(...wellKnownCodexModuleCandidates(homeDirectory))
-  }
-
-  for (const candidate of candidates) {
-    for (const path of expandCodexCandidateVariants(candidate)) {
-      if (path && existsSync(path)) {
-        return {
-          path,
-          dir: dirname(path),
-        }
-      }
-    }
-  }
-
-  throw new Error(`Cannot resolve openai-codex-responses.js (tried: ${candidates.join(', ') || 'none'})`)
 }
