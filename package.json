@@ -1,7 +1,7 @@
 {
   "name": "@sunebi/pi-cliproxyapi",
   "type": "module",
-  "version": "1.5.3",
+  "version": "1.6.0",
   "packageManager": "bun@1.4.5",
   "description": "Pi provider extension that auto-registers CLIProxyAPI models, plus TUI elapsed/TPS status",
   "license": "MIT",
